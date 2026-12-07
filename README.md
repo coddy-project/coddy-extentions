@@ -30,6 +30,11 @@ The [manifest schema](manifest.schema.json) documents compatibility declarations
 | [ok-coddy-addon](ok-coddy-addon/main.js) | Targeted placement after `host/model`, `renameRow` and `hooks.invoke`, without whole-screen alters or DOM access to the panel. |
 | [neuraldeep-onboarding](neuraldeep-onboarding/main.js) | An onboarding dialog that writes the provider, optional proxy and `neuraldeep/qwen3.6-35b-a3b` model through one `coddy.providers.upsert` call by name. |
 | [neuraldeep-stability](neuraldeep-stability/main.js)   | A declarative Settings block that appears only in the `neuraldeep` provider row and renders `status.neuraldeep.ru/api/v2/uptime.json` through the server-side `coddy.net.fetch` proxy: current status, per-component uptime and daily history.     |
+| [wasm-ui](wasm-ui/main.js) | Browser WebAssembly: `coddy.assets.bytes` loads `module.wasm` from the package and the page computes inside the browser. |
+| [wasm-backend](wasm-backend/manifest.json) | API v2 `wazero` backend: a sandboxed agent tool, a custom review mode, effect metadata and permission defaults. |
+| [debug-mode](debug-mode/manifest.json) | Manifest-only API v2 package: a custom Debug mode and prompt without any executable backend. |
+| [scheduled-task](scheduled-task/manifest.json) | API v2 scheduler package: direct second-precision `schedule.run` calls without an LLM turn. |
+| [telnet](telnet/manifest.json) | API v2 loopback Telnet channel: each line passes through `channel.message`, then an approved prompt uses an ordinary Coddy session. |
 
 For a local API, replace ordinary browser fetch with the SDK helper.
 
@@ -41,6 +46,6 @@ const status = await response.json();
 
 Use this in an asynchronous UI handler or activation, not inside `transform`. Refresh a cache asynchronously if a stream processor needs network data. Requests are buffered, limited to 30 seconds, 4 MiB upload and 8 MiB download. Target authentication must be supplied explicitly; redirects are returned without following them.
 
-The [short tutorial](../../docs/tutorials/first-extension.md) walks through the files. The [extension API reference](../../docs/features/extensions.md) covers assets, menu actions, theme colours, incoming data and the network contract.
+The [short tutorial](https://github.com/coddy-project/coddy-agent/blob/main/docs/tutorials/first-extension.md) walks through the files. The [extension API reference](https://github.com/coddy-project/coddy-agent/blob/main/docs/features/extensions.md) covers assets, menu actions, theme colours, incoming data and the network contract.
 
 To try the contribution APIs, package `workflow-tools/manifest.json` and `workflow-tools/main.js` from inside that folder with `python -m zipfile -c workflow-tools.zip manifest.json main.js`. After enabling it, edit **MCP card badge** in **Settings → ReAct loop** and use Save. Open **Extensions → Workflow events** and choose **Read saved badge**. A call of the MCP server `demo`, tool `status`, uses its custom card; its original details remain available underneath. See the API guide for matching other MCP tools.

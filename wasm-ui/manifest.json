@@ -1,0 +1,10 @@
+{
+  "api": 1,
+  "id": "wasm-ui",
+  "name": "WASM UI",
+  "version": "1.0.0",
+  "description": "A browser WebAssembly module loaded from the extension archive",
+  "ui": {
+    "entry": "main.js"
+  }
+}
