@@ -13,8 +13,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: coddy-project/coddy-agent
-          ref: main
+          ref: feat/ext-v3
           path: coddy-agent
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: coddy-agent/go.mod
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -29,3 +32,9 @@ jobs:
         env:
           CODDY_AGENT_UI: ${{ github.workspace }}/coddy-agent/external/ui
         run: npm test
+      - name: Test messenger extensions
+        working-directory: coddy-extentions/messenger-extensions
+        run: go test ./...
+      - name: Build messenger packages
+        working-directory: coddy-extentions
+        run: PYTHON=python bash messenger-extensions/build.sh

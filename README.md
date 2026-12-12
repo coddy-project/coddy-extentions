@@ -35,6 +35,7 @@ The [manifest schema](manifest.schema.json) documents compatibility declarations
 | [debug-mode](debug-mode/manifest.json) | Manifest-only API v2 package: a custom Debug mode and prompt without any executable backend. |
 | [scheduled-task](scheduled-task/manifest.json) | API v2 scheduler package: direct second-precision `schedule.run` calls without an LLM turn. |
 | [telnet](telnet/manifest.json) | API v2 loopback Telnet channel: each line passes through `channel.message`, then an approved prompt uses an ordinary Coddy session. |
+| [messenger-extensions](messenger-extensions/README.md) | Seven independent API 3 Go/WASM channels: MAX, Yandex Messenger, VK Teams, Viber, eXpress Bot API + BotX, `express-botx` and Bitrix24. Includes files, cards, retries, signed webhooks and real package builds. |
 
 For a local API, replace ordinary browser fetch with the SDK helper.
 
