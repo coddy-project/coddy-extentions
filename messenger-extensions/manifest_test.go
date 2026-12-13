@@ -23,8 +23,9 @@ func TestMessengerManifestsDeclareAPI3Channels(t *testing.T) {
 				} `json:"backend"`
 				Contributes struct {
 					Channels []struct {
-						ID     string `json:"id"`
-						Driver string `json:"driver"`
+						ID       string          `json:"id"`
+						Driver   string          `json:"driver"`
+						Features map[string]bool `json:"features"`
 					} `json:"channels"`
 				} `json:"contributes"`
 			}
@@ -36,6 +37,13 @@ func TestMessengerManifestsDeclareAPI3Channels(t *testing.T) {
 			}
 			if len(manifest.Contributes.Channels) != 1 || manifest.Contributes.Channels[0].ID != "main" || manifest.Contributes.Channels[0].Driver != "messenger" {
 				t.Fatalf("invalid channels: %+v", manifest.Contributes.Channels)
+			}
+			if name == "max" {
+				for _, feature := range []string{"steps", "stream", "reasoning"} {
+					if !manifest.Contributes.Channels[0].Features[feature] {
+						t.Fatalf("MAX does not enable %s", feature)
+					}
+				}
 			}
 			if _, err := os.Stat(filepath.Join(name, "main_wasm.go")); err != nil {
 				t.Fatal(err)
