@@ -203,7 +203,7 @@ func TestMAXStepOverflowUsesOneSummary(t *testing.T) {
 	}}
 	client := testutil.Client(host, map[string]string{"base_url": "https://max.example"})
 	adapter := &maxAdapter{}
-	for index := 1; index <= maxStepsPerTurn+1; index++ {
+	for index := 1; index <= maxStepsPerTurn+2; index++ {
 		id := "call-" + strconv.Itoa(index)
 		request := messenger.StepRequest{Conversation: "user:42", Peer: messenger.Peer{UserID: "42"}, TurnID: "turn-1"}
 		request.Step = messenger.Step{ToolCallID: id, Title: id, Status: "completed", Seq: 1}
@@ -211,8 +211,9 @@ func TestMAXStepOverflowUsesOneSummary(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if !strings.Contains(host.LastFetch(t).JSONBody, "Ещё 1 шагов") {
-		t.Fatalf("overflow %s", host.LastFetch(t).JSONBody)
+	last := host.LastFetch(t)
+	if !strings.Contains(last.JSONBody, "Ещё 2 шагов") || !strings.Contains(last.URL, "message_id=mid-overflow") {
+		t.Fatalf("overflow %+v", last)
 	}
 }
 

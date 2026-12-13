@@ -54,15 +54,24 @@ func (a *maxAdapter) Step(ctx context.Context, client *messenger.Client, request
 }
 
 func (a *maxAdapter) stepOverflow(ctx context.Context, client *messenger.Client, request messenger.StepRequest, hidden int) (messenger.StepResponse, error) {
+	messageKey := request.MessageKey
+	if messageKey == "" {
+		if err := client.KVGet(ctx, "max-step-overflow:"+request.TurnID, &messageKey); err != nil {
+			return messenger.StepResponse{}, err
+		}
+	}
 	body := map[string]any{"text": fmt.Sprintf("⚙️ Ещё %d шагов не показываю: за один ход их было слишком много", hidden)}
-	if request.MessageKey != "" {
-		query := url.Values{"message_id": {request.MessageKey}, "disable_link_preview": {"true"}}
+	if messageKey != "" {
+		query := url.Values{"message_id": {messageKey}, "disable_link_preview": {"true"}}
 		if err := client.JSON(ctx, "PUT", a.base+"/messages?"+query.Encode(), maxAuth(), body, nil); err != nil {
 			return messenger.StepResponse{}, err
 		}
-		return messenger.StepResponse{MessageKey: request.MessageKey}, nil
+		return messenger.StepResponse{MessageKey: messageKey}, nil
 	}
 	response, err := a.sendMessage(ctx, client, request.Peer, request.Conversation, body)
+	if err == nil && response.MessageKey != "" {
+		err = client.KVPut(ctx, "max-step-overflow:"+request.TurnID, response.MessageKey)
+	}
 	return messenger.StepResponse{MessageKey: response.MessageKey}, err
 }
 
