@@ -20,6 +20,10 @@ func TestMessengerManifestsDeclareAPI3Channels(t *testing.T) {
 				Backend struct {
 					Entry string `json:"entry"`
 					ABI   int    `json:"abi"`
+					Net   struct {
+						Hosts  []string `json:"hosts"`
+						CAFile string   `json:"ca_file"`
+					} `json:"net"`
 				} `json:"backend"`
 				Contributes struct {
 					Channels []struct {
@@ -39,10 +43,19 @@ func TestMessengerManifestsDeclareAPI3Channels(t *testing.T) {
 				t.Fatalf("invalid channels: %+v", manifest.Contributes.Channels)
 			}
 			if name == "max" {
-				for _, feature := range []string{"steps", "stream", "reasoning"} {
+				for _, feature := range []string{"steps", "stream"} {
 					if !manifest.Contributes.Channels[0].Features[feature] {
 						t.Fatalf("MAX does not enable %s", feature)
 					}
+				}
+				if manifest.Contributes.Channels[0].Features["reasoning"] {
+					t.Fatal("MAX enables reasoning by default")
+				}
+				if manifest.Backend.Net.CAFile != "mincifry-root.crt" || len(manifest.Backend.Net.Hosts) < 4 {
+					t.Fatalf("MAX network policy is incomplete: %+v", manifest.Backend.Net)
+				}
+				if _, err := os.Stat(filepath.Join(name, "mincifry-root.crt")); err != nil {
+					t.Fatal(err)
 				}
 			}
 			if _, err := os.Stat(filepath.Join(name, "main_wasm.go")); err != nil {

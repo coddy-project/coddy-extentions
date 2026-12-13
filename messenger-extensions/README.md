@@ -29,8 +29,7 @@ PYTHON=python messenger-extensions/build.sh max
 ```
 
 For the manifest and JavaScript examples, see the [repository build guide](../README.md#build-an-example).
-Each package contains only `manifest.json` and its own `backend.wasm` and can be
-installed, enabled, replaced or removed independently of the others.
+Each package contains `manifest.json` and its own `backend.wasm`; MAX also carries the public `mincifry-root.crt` certificate required to verify its TLS endpoints. Packages can be installed, enabled, replaced or removed independently of the others.
 
 ## Install from `config.yaml`
 
@@ -61,7 +60,7 @@ transaction.
 
 | Package | Incoming | Outgoing | Required settings and secrets |
 | --- | --- | --- | --- |
-| `max` | Long polling `GET /updates` with a persistent marker | Text, quoted files, uploads with message-only retries, edit, typing, inline cards, step cards, intermediate text and reasoning | `MAX_BOT_TOKEN`. Optional `base_url` and comma-separated `admin_ids`. |
+| `max` | Long polling `GET /updates` with a persistent marker | Text, quoted files, uploads with message-only retries, edit, typing, inline cards, short step previews with full paged details and intermediate text. Reasoning is available as an opt-in and is disabled by default. | `MAX_BOT_TOKEN`. Optional `base_url` and comma-separated `admin_ids`. The manifest declares the API, upload and download hosts and `backend.net.ca_file`. |
 | `yandex` | Long polling `messages/getUpdates` with a persistent offset | `sendText` with `payload_id`, `sendFile` multipart, `getFile`, typing | `YANDEX_OAUTH_TOKEN`. Optional `base_url` override. |
 | `vkteams` | Long polling `events/get` with a persistent event id | `sendText` with `request-id`, `sendFile`, file download, chat actions | `VK_TEAMS_TOKEN`. Optional `base_url` override. |
 | `viber` | Signed callback at `POST /coddy/channels/viber/main/webhook` | `send_message` text/picture/file, media download | `VIBER_AUTH_TOKEN`; `public_base_url` in the manifest must be the public HTTPS origin of this Coddy instance. Set that same callback URL in Viber. |
@@ -138,7 +137,9 @@ With `features.steps`, `channel.step` carries normalized tool-call states. `tool
 
 With `features.stream`, intermediate assistant text is buffered by `MessageID` and delivered through the ordinary delivery path after a tool boundary, 700 ms of quiet or the end of the turn. With `features.reasoning`, reasoning chunks additionally arrive with `format: "reasoning"`; MAX marks them with 💭. The final answer contains only text not already delivered.
 
-MAX implements step cards, in-place updates, paged details and a 12-card turn budget in `max/steps.go`. Other packages keep their existing behavior until they declare the new capabilities.
+MAX implements step cards, in-place updates, paged details and a 12-card turn budget in `max/steps.go`. Card answers retain the chosen label, and a failed keyboard edit keeps the message id and is retried from the persistent polling loop. Other packages keep their existing behavior until they declare the new capabilities.
+
+The host handles `/stop` acknowledgements for every adapter and reports whether an active turn was found. `StopMessage` supplies the incoming message key for idempotent acknowledgements. The bundled MAX root comes from the official `https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt`; its SHA-256 fingerprint is `D2:6D:2D:02:31:B7:C3:9F:92:CC:73:85:12:BA:54:10:35:19:E4:40:5D:68:B5:BD:70:3E:97:88:CA:8E:CF:31`. It extends trust only for this package and does not modify the system certificate store.
 
 ### Commands
 

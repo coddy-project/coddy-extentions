@@ -286,3 +286,52 @@ func TestMAXCommandParser(t *testing.T) {
 		t.Fatal("ordinary text was treated as a command")
 	}
 }
+
+func TestMAXCardAnswerNamesChoiceAndRetriesAFailedEdit(t *testing.T) {
+	edits := 0
+	host := &testutil.Host{Fetch: func(request messenger.FetchRequest) messenger.FetchResponse {
+		if request.Method == "PUT" {
+			edits++
+			if edits == 1 {
+				return messenger.FetchResponse{Status: 500, Base64: base64.StdEncoding.EncodeToString([]byte(`{"code":"temporary"}`))}
+			}
+		}
+		return messenger.FetchResponse{Status: 200, Base64: base64.StdEncoding.EncodeToString([]byte(`{"message":{"body":{"mid":"mid-card"}}}`))}
+	}}
+	client := testutil.Client(host, map[string]string{"base_url": "https://max.example"})
+	adapter := &maxAdapter{}
+	if err := adapter.Ask(context.Background(), client, messenger.AskRequest{Conversation: "chat:7", AskID: "ask-retry", Text: "Allow?", Options: []messenger.AskOption{{ID: "allow", Label: "Allow"}}}); err != nil {
+		t.Fatal(err)
+	}
+	update := maxUpdate{UpdateType: "message_callback", Message: json.RawMessage(`{"recipient":{"chat_id":7,"chat_type":"chat"}}`), Callback: json.RawMessage(`{"callback_id":"cb-1","payload":"ask:ask-retry:allow","user":{"user_id":42}}`)}
+	if err := adapter.handleCallback(context.Background(), client, update); err == nil {
+		t.Fatal("the failed edit unexpectedly succeeded")
+	}
+	var mid string
+	if err := client.KVGet(context.Background(), maxCardKey("ask-retry"), &mid); err != nil || mid != "mid-card" {
+		t.Fatalf("message identity was lost: %q, %v", mid, err)
+	}
+	if err := adapter.retryCards(context.Background(), client); err != nil {
+		t.Fatal(err)
+	}
+	if err := client.KVGet(context.Background(), maxCardKey("ask-retry"), &mid); err != nil || mid != "" {
+		t.Fatalf("card was not settled: %q, %v", mid, err)
+	}
+	if body := host.LastFetch(t).JSONBody; !strings.Contains(body, "Ответ: Allow") {
+		t.Fatalf("settled card %s", body)
+	}
+	var pending []string
+	if err := client.KVGet(context.Background(), maxPendingCardsKey, &pending); err != nil || len(pending) != 0 {
+		t.Fatalf("pending cards %v, %v", pending, err)
+	}
+}
+
+func TestMAXStepPreviewStaysShortAndButtonLabelsFit(t *testing.T) {
+	step := messenger.Step{Title: "webfetch", Status: "completed", Text: strings.Repeat("raw page ", 200)}
+	if got := maxStepText(step); len([]rune(got)) > 600 || !strings.Contains(got, "…") {
+		t.Fatalf("preview length %d", len([]rune(got)))
+	}
+	if got := clipMAXText(strings.Repeat("x", 200), 128); len([]rune(got)) != 128 {
+		t.Fatalf("button label length %d", len([]rune(got)))
+	}
+}

@@ -69,7 +69,7 @@ func (a *viberAdapter) Webhook(ctx context.Context, client *messenger.Client, re
 	}
 	peer := messenger.Peer{ChatID: user.ID, UserID: user.ID, TargetID: user.ID, Display: user.Name}
 	if strings.TrimSpace(callback.Message.Text) == "/stop" {
-		if err := client.Stop(ctx, peer); err != nil {
+		if err := client.StopMessage(ctx, peer, fmt.Sprint(callback.Token)); err != nil {
 			return messenger.WebhookResponse{}, err
 		}
 		return messenger.WebhookResponse{Data: json.RawMessage(`{"status":0}`)}, nil

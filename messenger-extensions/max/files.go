@@ -58,7 +58,7 @@ func (a *maxAdapter) download(ctx context.Context, client *messenger.Client, att
 	if address == "" {
 		return messenger.Attachment{}, errors.New("платформа не дала ссылку")
 	}
-	response, err := client.Fetch(ctx, messenger.FetchRequest{URL: address, ResponseBody: "handle", TimeoutMS: 600000})
+	response, err := client.Fetch(ctx, messenger.FetchRequest{URL: address, ResponseBody: "handle", TimeoutMS: 120000})
 	if err != nil {
 		return messenger.Attachment{}, err
 	}
@@ -109,7 +109,7 @@ func (a *maxAdapter) SendFile(ctx context.Context, client *messenger.Client, req
 				mime = "application/octet-stream"
 			}
 			response, err := client.Fetch(ctx, messenger.FetchRequest{
-				URL: slot.URL, Method: "POST", TimeoutMS: 300000,
+				URL: slot.URL, Method: "POST", TimeoutMS: 120000,
 				Multipart: []messenger.FetchPart{{Name: "data", Handle: request.Handle, Filename: request.Name, MIME: mime}},
 			})
 			if err != nil {

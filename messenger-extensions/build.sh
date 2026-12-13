@@ -22,9 +22,14 @@ for name in "${packages[@]}"; do
       go build -buildmode=c-shared -ldflags="-s -w" -o "$stage/backend.wasm" .
   )
   cp "$pkg/manifest.json" "$stage/manifest.json"
+  assets=(manifest.json backend.wasm)
+  if [ -f "$pkg/mincifry-root.crt" ]; then
+    cp "$pkg/mincifry-root.crt" "$stage/mincifry-root.crt"
+    assets+=(mincifry-root.crt)
+  fi
   (
     cd "$stage"
-    "$python" -m zipfile -c "../$name.zip" manifest.json backend.wasm
+    "$python" -m zipfile -c "../$name.zip" "${assets[@]}"
   )
 done
 

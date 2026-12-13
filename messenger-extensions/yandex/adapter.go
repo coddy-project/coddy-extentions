@@ -100,7 +100,7 @@ func (a *yandexAdapter) deliver(ctx context.Context, client *messenger.Client, u
 		Display: update.From.DisplayName, IsGroup: update.Chat.Type != "private",
 	}
 	if strings.TrimSpace(update.Text) == "/stop" {
-		return client.Stop(ctx, peer)
+		return client.StopMessage(ctx, peer, strconv.FormatInt(update.ID, 10))
 	}
 	delivery := messenger.Delivery{
 		Peer: peer, Async: true,

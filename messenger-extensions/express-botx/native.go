@@ -86,7 +86,7 @@ func (a *expressAdapter) Webhook(ctx context.Context, client *messenger.Client, 
 		Display: callback.From.Username, IsGroup: callback.ChatType == "group_chat", IsAdmin: callback.From.IsAdmin,
 	}
 	if strings.TrimSpace(callback.Body) == "/stop" {
-		if err := client.Stop(ctx, peer); err != nil {
+		if err := client.StopMessage(ctx, peer, callback.SyncID); err != nil {
 			return messenger.WebhookResponse{}, err
 		}
 		return messenger.WebhookResponse{Data: json.RawMessage(`{"status":"ok"}`)}, nil

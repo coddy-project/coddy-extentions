@@ -76,7 +76,7 @@ func (a *bitrixAdapter) Serve(ctx context.Context, client *messenger.Client) err
 			if event.Type == "ONIMBOTV2MESSAGEADD" && !event.Data.User.Bot {
 				peer := messenger.Peer{ChatID: event.Data.Chat.DialogID, UserID: strconv.FormatInt(event.Data.User.ID, 10), TargetID: event.Data.Chat.DialogID, IsGroup: event.Data.Chat.Type != "private"}
 				if strings.TrimSpace(event.Data.Message.Text) == "/stop" {
-					if err := client.Stop(ctx, peer); err != nil {
+					if err := client.StopMessage(ctx, peer, strconv.FormatInt(event.EventID, 10)); err != nil {
 						return err
 					}
 					continue

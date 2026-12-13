@@ -111,6 +111,9 @@ func (a *maxAdapter) Serve(ctx context.Context, client *messenger.Client) error 
 		return err
 	}
 	for {
+		if err := a.retryCards(ctx, client); err != nil {
+			return err
+		}
 		query := url.Values{"limit": {"50"}, "timeout": {"30"}}
 		if a.marker > 0 {
 			query.Set("marker", strconv.FormatInt(a.marker, 10))
@@ -162,15 +165,15 @@ func (a *maxAdapter) handleUpdate(ctx context.Context, client *messenger.Client,
 	if update.User != nil && update.User.UserID != 0 {
 		peer = a.peer(*update.User, message.Recipient.ChatID, message.Recipient.ChatType)
 	}
-	if strings.TrimSpace(message.Body.Text) == "/stop" {
-		return client.Stop(ctx, peer)
-	}
 	key := message.Body.Mid
 	if key == "" {
 		key = update.MessageID
 	}
 	if key == "" {
 		key = fmt.Sprintf("%d:%d:%d", message.Recipient.ChatID, message.Sender.UserID, message.Timestamp)
+	}
+	if strings.TrimSpace(message.Body.Text) == "/stop" {
+		return client.StopMessage(ctx, peer, key)
 	}
 	if name, arguments, ok := maxCommand(message.Body.Text); ok {
 		return a.command(ctx, client, peer, key, name, arguments)
@@ -239,7 +242,7 @@ func (a *maxAdapter) handleCallback(ctx context.Context, client *messenger.Clien
 				}
 			} else if err := client.Answer(ctx, messenger.AskAnswer{AskID: askID, Choice: choice, Peer: peer}); err != nil {
 				return err
-			} else if err := a.settleCard(ctx, client, askID, "Ответ получен."); err != nil {
+			} else if err := a.settleCard(ctx, client, askID, a.answeredNote(ctx, client, askID, choice)); err != nil {
 				return err
 			}
 		}
@@ -282,7 +285,7 @@ func (a *maxAdapter) sendCommandOptions(ctx context.Context, client *messenger.C
 	rows := make([][]map[string]string, 0, (len(result.Options)+2)/3)
 	row := []map[string]string{}
 	for _, option := range result.Options {
-		row = append(row, map[string]string{"type": "callback", "text": option.Label, "payload": "command:" + result.Name + ":" + option.ID})
+		row = append(row, map[string]string{"type": "callback", "text": clipMAXText(option.Label, 128), "payload": "command:" + result.Name + ":" + option.ID})
 		if len(row) == 3 {
 			rows = append(rows, row)
 			row = nil
@@ -292,7 +295,7 @@ func (a *maxAdapter) sendCommandOptions(ctx context.Context, client *messenger.C
 		rows = append(rows, row)
 	}
 	body := map[string]any{
-		"text": result.Text,
+		"text":        result.Text,
 		"attachments": []any{map[string]any{"type": "inline_keyboard", "payload": map[string]any{"buttons": rows}}},
 	}
 	_, err := a.sendMessage(ctx, client, peer, "", body)
@@ -319,7 +322,7 @@ func (a *maxAdapter) answerCustom(ctx context.Context, client *messenger.Client,
 	if client.Answer(ctx, messenger.AskAnswer{AskID: askID, Text: text, Peer: peer}) != nil {
 		return false
 	}
-	return a.settleCard(ctx, client, askID, "Ответ получен.") == nil
+	return a.settleCard(ctx, client, askID, a.answeredNote(ctx, client, askID, "")) == nil
 }
 
 func (a *maxAdapter) Send(ctx context.Context, client *messenger.Client, request messenger.SendRequest) (messenger.SendResponse, error) {
@@ -394,7 +397,7 @@ func (a *maxAdapter) Ask(ctx context.Context, client *messenger.Client, request 
 	rows := make([][]map[string]string, 0, (len(request.Options)+2)/3+1)
 	row := []map[string]string{}
 	for _, option := range request.Options {
-		row = append(row, map[string]string{"type": "callback", "text": option.Label, "payload": "ask:" + request.AskID + ":" + option.ID})
+		row = append(row, map[string]string{"type": "callback", "text": clipMAXText(option.Label, 128), "payload": "ask:" + request.AskID + ":" + option.ID})
 		if len(row) == 3 {
 			rows = append(rows, row)
 			row = nil
@@ -412,26 +415,32 @@ func (a *maxAdapter) Ask(ctx context.Context, client *messenger.Client, request 
 	}
 	peer := messenger.Peer{TargetID: request.Conversation}
 	response, err := a.sendMessage(ctx, client, peer, request.Conversation, body)
-	if err == nil && response.MessageKey != "" {
-		err = client.KVPut(ctx, maxCardKey(request.AskID), response.MessageKey)
+	if err != nil {
+		return err
 	}
-	return err
+	labels := make(map[string]string, len(request.Options))
+	for _, option := range request.Options {
+		labels[option.ID] = option.Label
+	}
+	if err := client.KVPut(ctx, maxCardLabelsKey(request.AskID), labels); err != nil {
+		return err
+	}
+	if response.MessageKey != "" {
+		return client.KVPut(ctx, maxCardKey(request.AskID), response.MessageKey)
+	}
+	return nil
 }
 
 func maxCardKey(askID string) string { return "max-card:" + askID }
 
 func (a *maxAdapter) settleCard(ctx context.Context, client *messenger.Client, askID, note string) error {
-	var mid string
-	if err := client.KVGet(ctx, maxCardKey(askID), &mid); err != nil || mid == "" {
+	if err := client.KVPut(ctx, maxCardNoteKey(askID), note); err != nil {
 		return err
 	}
-	if err := client.KVPut(ctx, maxCardKey(askID), ""); err != nil {
+	if err := addPendingCard(ctx, client, askID); err != nil {
 		return err
 	}
-	query := url.Values{"message_id": {mid}, "disable_link_preview": {"true"}}
-	return client.JSON(ctx, "PUT", a.base+"/messages?"+query.Encode(), maxAuth(), map[string]any{
-		"text": note, "attachments": []any{},
-	}, nil)
+	return a.settleCardOnce(ctx, client, askID)
 }
 
 func (a *maxAdapter) AskCancel(ctx context.Context, client *messenger.Client, _, askID string) error {

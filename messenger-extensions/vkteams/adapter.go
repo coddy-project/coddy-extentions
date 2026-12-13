@@ -87,7 +87,7 @@ type vkFilePayload struct {
 func (a *vkTeamsAdapter) deliver(ctx context.Context, client *messenger.Client, message vkMessagePayload) error {
 	peer := messenger.Peer{ChatID: message.Chat.ChatID, UserID: message.From.UserID, TargetID: message.Chat.ChatID, Display: message.From.FirstName, IsGroup: message.Chat.Type != "private"}
 	if strings.TrimSpace(message.Text) == "/stop" {
-		return client.Stop(ctx, peer)
+		return client.StopMessage(ctx, peer, message.MsgID)
 	}
 	delivery := messenger.Delivery{Peer: peer, Async: true, Message: messenger.IncomingMessage{Key: message.MsgID, Text: message.Text}}
 	for _, part := range message.Parts {

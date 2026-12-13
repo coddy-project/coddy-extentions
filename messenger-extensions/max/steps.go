@@ -13,9 +13,10 @@ import (
 )
 
 const (
-	maxStepsPerTurn = 12
-	maxStepCardText = 3500
-	maxStepPageText = 2000
+	maxStepsPerTurn    = 12
+	maxStepCardText    = 3500
+	maxStepPreviewText = 500
+	maxStepPageText    = 2000
 )
 
 func (a *maxAdapter) Step(ctx context.Context, client *messenger.Client, request messenger.StepRequest) (messenger.StepResponse, error) {
@@ -85,7 +86,7 @@ func maxStepText(step messenger.Step) string {
 	}
 	text := "⚙️ " + title
 	if step.Text != "" && step.Text != title {
-		text += "\n\n" + step.Text
+		text += "\n\n" + clipMAXText(step.Text, maxStepPreviewText)
 	}
 	switch step.Status {
 	case "completed":
