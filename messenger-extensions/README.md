@@ -60,7 +60,7 @@ transaction.
 
 | Package | Incoming | Outgoing | Required settings and secrets |
 | --- | --- | --- | --- |
-| `max` | Long polling `GET /updates` with a persistent marker | Text, quoted files, uploads with message-only retries, edit, typing and inline cards | `MAX_BOT_TOKEN`. Optional `base_url` and comma-separated `admin_ids`. |
+| `max` | Long polling `GET /updates` with a persistent marker | Text, quoted files, uploads with message-only retries, edit, typing, inline cards, step cards, intermediate text and reasoning | `MAX_BOT_TOKEN`. Optional `base_url` and comma-separated `admin_ids`. |
 | `yandex` | Long polling `messages/getUpdates` with a persistent offset | `sendText` with `payload_id`, `sendFile` multipart, `getFile`, typing | `YANDEX_OAUTH_TOKEN`. Optional `base_url` override. |
 | `vkteams` | Long polling `events/get` with a persistent event id | `sendText` with `request-id`, `sendFile`, file download, chat actions | `VK_TEAMS_TOKEN`. Optional `base_url` override. |
 | `viber` | Signed callback at `POST /coddy/channels/viber/main/webhook` | `send_message` text/picture/file, media download | `VIBER_AUTH_TOKEN`; `public_base_url` in the manifest must be the public HTTPS origin of this Coddy instance. Set that same callback URL in Viber. |
@@ -129,6 +129,14 @@ person's answer. Deliver the later button callback or custom text through
 The host waits for that separate operation until the answer or timeout. See
 [`sdk/messenger/README.md`](https://github.com/coddy-project/coddy-agent/blob/main/sdk/messenger/README.md) for the complete
 manifest and callback example.
+
+### Tool steps and intermediate messages
+
+With `features.steps`, `channel.step` carries normalized tool-call states. `tool_call_id` identifies the card, `seq` orders updates and `message_key` links them to the accepted platform message. The host persists that relation, acknowledges duplicate states without another send and keeps only the newest state in the outbox. `/stop` settles unfinished calls as `cancelled`.
+
+With `features.stream`, intermediate assistant text is buffered by `MessageID` and delivered through the ordinary delivery path after a tool boundary, 700 ms of quiet or the end of the turn. With `features.reasoning`, reasoning chunks additionally arrive with `format: "reasoning"`; MAX marks them with 💭. The final answer contains only text not already delivered.
+
+MAX implements step cards, in-place updates, paged details and a 12-card turn budget in `max/steps.go`. Other packages keep their existing behavior until they declare the new capabilities.
 
 ### ABI reminders
 

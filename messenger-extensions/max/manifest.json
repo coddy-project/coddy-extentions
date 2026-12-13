@@ -11,7 +11,7 @@
       "id": "main",
       "driver": "messenger",
       "settings": {"base_url": "https://platform-api2.max.ru", "admin_ids": "", "file_error_template": "⚠️ Файл «{name}» не доставлен: {error}. Текст ответа отправлен отдельно."},
-      "features": {"files": true, "edit": true, "typing": true, "cards": true, "measure": true},
+      "features": {"files": true, "edit": true, "typing": true, "cards": true, "steps": true, "stream": true, "reasoning": true, "measure": true},
       "permissions_surface": true,
       "questions_surface": true,
       "limits": {"text_units": 4000, "document_bytes": 134217728, "video_bytes": 262144000, "audio_bytes": 268435456, "writes_per_second": 2, "requests_per_second": 30},

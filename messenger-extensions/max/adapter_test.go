@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -136,4 +137,115 @@ func TestMAXCardAnswerKeepsItsIdentity(t *testing.T) {
 	if !found {
 		t.Fatal("callback was not delivered to the waiting card")
 	}
+}
+
+func TestMAXStepCreatesThenEditsOneCard(t *testing.T) {
+	host := &testutil.Host{Fetch: func(request messenger.FetchRequest) messenger.FetchResponse {
+		return messenger.FetchResponse{Status: 200, Base64: base64.StdEncoding.EncodeToString([]byte(`{"message":{"body":{"mid":"mid-1"}}}`))}
+	}}
+	client := testutil.Client(host, map[string]string{"base_url": "https://max.example"})
+	adapter := &maxAdapter{}
+	request := messenger.StepRequest{Conversation: "user:42", Peer: messenger.Peer{UserID: "42", TargetID: "user:42"}, TurnID: "turn-1"}
+	request.Step = messenger.Step{ToolCallID: "call-1", Name: "run_command", Title: "run_command", Status: "pending", Seq: 1}
+	response, err := adapter.Step(context.Background(), client, request)
+	if err != nil || response.MessageKey != "mid-1" {
+		t.Fatalf("response %+v, err %v", response, err)
+	}
+	request.MessageKey = response.MessageKey
+	request.Step.Status = "completed"
+	request.Step.Text = "ok"
+	request.Step.Seq = 2
+	if _, err := adapter.Step(context.Background(), client, request); err != nil {
+		t.Fatal(err)
+	}
+	fetches := maxFetches(t, host)
+	if len(fetches) != 2 {
+		t.Fatalf("%d fetches, want create and edit", len(fetches))
+	}
+	first, second := fetches[0], fetches[1]
+	if !strings.Contains(first.JSONBody, "inline_keyboard") || !strings.Contains(first.JSONBody, "step:call-1:0") {
+		t.Fatalf("card %s", first.JSONBody)
+	}
+	if !strings.Contains(second.URL, "message_id=mid-1") || !strings.Contains(second.JSONBody, "✅ Готово") {
+		t.Fatalf("edit %+v", second)
+	}
+}
+
+func TestMAXStepDetailsPagesAndCardRestore(t *testing.T) {
+	host := &testutil.Host{}
+	client := testutil.Client(host, map[string]string{"base_url": "https://max.example"})
+	adapter := &maxAdapter{}
+	step := messenger.Step{ToolCallID: "call-1", Title: "df -h", Status: "completed", Text: strings.Repeat("x", maxStepPageText+10), Seq: 1}
+	if err := client.KVPut(context.Background(), "max-step:call-1", step); err != nil {
+		t.Fatal(err)
+	}
+	update := maxUpdate{MessageID: "mid-1"}
+	if err := adapter.showStepDetails(context.Background(), client, update, "cb-1", "call-1", "1"); err != nil {
+		t.Fatal(err)
+	}
+	fetches := maxFetches(t, host)
+	request := fetches[0]
+	if !strings.Contains(request.JSONBody, "Страница 2/2") || !strings.Contains(request.JSONBody, "step:call-1:card") {
+		t.Fatalf("details %s", request.JSONBody)
+	}
+	if err := adapter.showStepDetails(context.Background(), client, update, "", "call-1", "card"); err != nil {
+		t.Fatal(err)
+	}
+	fetches = maxFetches(t, host)
+	if !strings.Contains(fetches[len(fetches)-1].JSONBody, "Подробности") {
+		t.Fatalf("card keyboard was not restored: %+v", fetches[len(fetches)-1])
+	}
+}
+
+func TestMAXStepOverflowUsesOneSummary(t *testing.T) {
+	host := &testutil.Host{Fetch: func(request messenger.FetchRequest) messenger.FetchResponse {
+		return messenger.FetchResponse{Status: 200, Base64: base64.StdEncoding.EncodeToString([]byte(`{"message":{"body":{"mid":"mid-overflow"}}}`))}
+	}}
+	client := testutil.Client(host, map[string]string{"base_url": "https://max.example"})
+	adapter := &maxAdapter{}
+	for index := 1; index <= maxStepsPerTurn+1; index++ {
+		id := "call-" + strconv.Itoa(index)
+		request := messenger.StepRequest{Conversation: "user:42", Peer: messenger.Peer{UserID: "42"}, TurnID: "turn-1"}
+		request.Step = messenger.Step{ToolCallID: id, Title: id, Status: "completed", Seq: 1}
+		if _, err := adapter.Step(context.Background(), client, request); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !strings.Contains(host.LastFetch(t).JSONBody, "Ещё 1 шагов") {
+		t.Fatalf("overflow %s", host.LastFetch(t).JSONBody)
+	}
+}
+
+func TestMAXReasoningUsesAnExplicitMarker(t *testing.T) {
+	host := &testutil.Host{}
+	client := testutil.Client(host, map[string]string{"base_url": "https://max.example"})
+	adapter := &maxAdapter{}
+	_, err := adapter.Send(context.Background(), client, messenger.SendRequest{Peer: messenger.Peer{UserID: "42"}, Text: "think", Format: "reasoning"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := host.LastFetch(t)
+	var body map[string]any
+	if err := json.Unmarshal([]byte(request.JSONBody), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body["format"] != "markdown" || !strings.HasPrefix(body["text"].(string), "💭 ") {
+		t.Fatalf("reasoning body %+v", body)
+	}
+}
+
+func maxFetches(t *testing.T, host *testutil.Host) []messenger.FetchRequest {
+	t.Helper()
+	var out []messenger.FetchRequest
+	for _, call := range host.Calls {
+		if call.Operation != "net.fetch" {
+			continue
+		}
+		var request messenger.FetchRequest
+		if err := json.Unmarshal(call.Data, &request); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, request)
+	}
+	return out
 }

@@ -215,6 +215,12 @@ func (a *maxAdapter) handleCallback(ctx context.Context, client *messenger.Clien
 		peer = a.peer(*update.User, message.Recipient.ChatID, message.Recipient.ChatType)
 	}
 	action, rest, ok := strings.Cut(callback.Payload, ":")
+	if ok && action == "step" {
+		toolCallID, page, ok := strings.Cut(rest, ":")
+		if ok && toolCallID != "" {
+			return a.showStepDetails(ctx, client, update, callback.CallbackID, toolCallID, page)
+		}
+	}
 	if ok && action == "ask" {
 		askID, choice, ok := strings.Cut(rest, ":")
 		if ok && askID != "" {
@@ -260,9 +266,10 @@ func (a *maxAdapter) answerCustom(ctx context.Context, client *messenger.Client,
 
 func (a *maxAdapter) Send(ctx context.Context, client *messenger.Client, request messenger.SendRequest) (messenger.SendResponse, error) {
 	a.init(client)
-	body := map[string]any{"text": quietMAXLinks(request.Text)}
-	if request.Format != "" {
-		body["format"] = request.Format
+	text, format := maxRenderedText(request.Text, request.Format)
+	body := map[string]any{"text": text}
+	if format != "" {
+		body["format"] = format
 	}
 	return a.sendMessage(ctx, client, request.Peer, request.Conversation, body)
 }
@@ -307,9 +314,10 @@ func maxTarget(peer messenger.Peer, conversation string) url.Values {
 func (a *maxAdapter) Edit(ctx context.Context, client *messenger.Client, request messenger.SendRequest) error {
 	a.init(client)
 	query := url.Values{"message_id": {request.Key}, "disable_link_preview": {"true"}}
-	body := map[string]any{"text": quietMAXLinks(request.Text)}
-	if request.Format != "" {
-		body["format"] = request.Format
+	text, format := maxRenderedText(request.Text, request.Format)
+	body := map[string]any{"text": text}
+	if format != "" {
+		body["format"] = format
 	}
 	return client.JSON(ctx, "PUT", a.base+"/messages?"+query.Encode(), maxAuth(), body, nil)
 }
@@ -375,6 +383,14 @@ func (a *maxAdapter) AskCancel(ctx context.Context, client *messenger.Client, _,
 
 func (a *maxAdapter) Measure(_ context.Context, _ *messenger.Client, request messenger.SendRequest) (int, error) {
 	return len(utf16.Encode([]rune(quietMAXLinks(request.Text)))), nil
+}
+
+func maxRenderedText(text, format string) (string, string) {
+	text = quietMAXLinks(text)
+	if format == "reasoning" {
+		return "💭 " + text, "markdown"
+	}
+	return text, format
 }
 
 func maxAuth() map[string]string {
