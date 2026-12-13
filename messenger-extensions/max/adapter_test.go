@@ -335,3 +335,13 @@ func TestMAXStepPreviewStaysShortAndButtonLabelsFit(t *testing.T) {
 		t.Fatalf("button label length %d", len([]rune(got)))
 	}
 }
+
+func TestMAXPlainTextOmitsFormat(t *testing.T) {
+	text, format := maxRenderedText("⏹ Прервано.", "plain")
+	if text != "⏹ Прервано." || format != "" {
+		t.Fatalf("text %q, format %q", text, format)
+	}
+	if _, format = maxRenderedText("x", "html"); format != "html" {
+		t.Fatalf("html became %q", format)
+	}
+}

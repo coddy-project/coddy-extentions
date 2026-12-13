@@ -110,6 +110,9 @@ func (a *maxAdapter) Serve(ctx context.Context, client *messenger.Client) error 
 	if err := client.KVGet(ctx, "max-marker", &a.marker); err != nil {
 		return err
 	}
+	if err := a.replayUpdates(ctx, client); err != nil {
+		return err
+	}
 	for {
 		if err := a.retryCards(ctx, client); err != nil {
 			return err
@@ -131,7 +134,13 @@ func (a *maxAdapter) Serve(ctx context.Context, client *messenger.Client) error 
 			continue
 		}
 		for _, update := range page.Updates {
+			if err := queueUpdate(ctx, client, update); err != nil {
+				return err
+			}
 			if err := a.handleUpdate(ctx, client, update); err != nil {
+				return err
+			}
+			if err := completeUpdate(ctx, client, update); err != nil {
 				return err
 			}
 		}
@@ -454,10 +463,15 @@ func (a *maxAdapter) Measure(_ context.Context, _ *messenger.Client, request mes
 
 func maxRenderedText(text, format string) (string, string) {
 	text = quietMAXLinks(text)
-	if format == "reasoning" {
+	switch format {
+	case "reasoning":
 		return "💭 " + text, "markdown"
+	case "markdown", "html":
+		return text, format
+	default:
+		// MAX accepts only markdown and html; an absent format is plain text.
+		return text, ""
 	}
-	return text, format
 }
 
 func maxAuth() map[string]string {
