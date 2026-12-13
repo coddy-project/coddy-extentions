@@ -6,14 +6,29 @@ verification and daemon management. No platform is built into Coddy itself.
 
 ## Build
 
-Clone this repository and `coddy-agent` side by side. The Go module uses the
-SDK from that `coddy-agent` checkout; it must contain API 3 support.
+Install Python 3 and Go 1.26 or newer. Clone this repository and `coddy-agent`
+side by side, then build from this repository's root:
 
 ```bash
+git clone https://github.com/coddy-project/coddy-extentions.git
+git clone https://github.com/coddy-project/coddy-agent.git
+
+# Only until API 3 is available on coddy-agent's main branch:
+git -C coddy-agent switch feat/ext-v3
+
+cd coddy-extentions
 PYTHON=python messenger-extensions/build.sh
 ```
 
+The Go module resolves `sdk/messenger` from the sibling `coddy-agent` checkout.
 The script creates one ZIP per platform under `build/messenger-extensions/`.
+To build just one package, append its directory name:
+
+```bash
+PYTHON=python messenger-extensions/build.sh max
+```
+
+For the manifest and JavaScript examples, see the [repository build guide](../README.md#build-an-example).
 Each package contains only `manifest.json` and its own `backend.wasm` and can be
 installed, enabled, replaced or removed independently of the others.
 
@@ -114,3 +129,9 @@ person's answer. Deliver the later button callback or custom text through
 The host waits for that separate operation until the answer or timeout. See
 [`sdk/messenger/README.md`](https://github.com/coddy-project/coddy-agent/blob/main/sdk/messenger/README.md) for the complete
 manifest and callback example.
+
+### ABI reminders
+
+- `channel.ask` and `channel.file` are operation names, not permission scopes. Use `channels.serve`, `channels.deliver`, `blobs`, `kv` and `net.fetch` as needed.
+- Host-call results are wrapped in `data`: `blob.create` answers `{"data":{"handle":"blob_..."}}`. The Go SDK unwraps this automatically.
+- `workspace` and `workspaces` accept absolute paths only. A relative path is refused before session creation, and the directory must already exist.

@@ -6,7 +6,12 @@ out="$root/build/messenger-extensions"
 python="${PYTHON:-python3}"
 mkdir -p "$out"
 
-for name in max yandex vkteams viber express express-botx bitrix24; do
+packages=("$@")
+if [ "${#packages[@]}" -eq 0 ]; then
+  packages=(max yandex vkteams viber express express-botx bitrix24)
+fi
+
+for name in "${packages[@]}"; do
   echo "building $name"
   pkg="$root/messenger-extensions/$name"
   stage="$out/$name"
