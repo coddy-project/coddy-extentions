@@ -34,7 +34,7 @@ jobs:
         run: npm test
       - name: Test messenger extensions
         working-directory: coddy-extentions/messenger-extensions
-        run: go test ./...
+        run: go test -race ./...
       - name: Build messenger packages
         working-directory: coddy-extentions
         run: PYTHON=python bash messenger-extensions/build.sh
