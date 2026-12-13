@@ -165,15 +165,18 @@ func (a *maxAdapter) handleUpdate(ctx context.Context, client *messenger.Client,
 	if strings.TrimSpace(message.Body.Text) == "/stop" {
 		return client.Stop(ctx, peer)
 	}
-	if a.answerCustom(ctx, client, peer, message.Body.Text) {
-		return nil
-	}
 	key := message.Body.Mid
 	if key == "" {
 		key = update.MessageID
 	}
 	if key == "" {
 		key = fmt.Sprintf("%d:%d:%d", message.Recipient.ChatID, message.Sender.UserID, message.Timestamp)
+	}
+	if name, arguments, ok := maxCommand(message.Body.Text); ok {
+		return a.command(ctx, client, peer, key, name, arguments)
+	}
+	if a.answerCustom(ctx, client, peer, message.Body.Text) {
+		return nil
 	}
 	delivery := messenger.Delivery{Peer: peer, Async: true, Message: messenger.IncomingMessage{Key: key, Text: message.Body.Text}}
 	delivery.Message.Attachments = a.downloadAll(ctx, client, message.Body.Attachments, &delivery.Message.Text)
@@ -215,6 +218,12 @@ func (a *maxAdapter) handleCallback(ctx context.Context, client *messenger.Clien
 		peer = a.peer(*update.User, message.Recipient.ChatID, message.Recipient.ChatType)
 	}
 	action, rest, ok := strings.Cut(callback.Payload, ":")
+	if ok && action == "command" {
+		name, choice, ok := strings.Cut(rest, ":")
+		if ok && name != "" {
+			return a.command(ctx, client, peer, callback.CallbackID, name, choice)
+		}
+	}
 	if ok && action == "step" {
 		toolCallID, page, ok := strings.Cut(rest, ":")
 		if ok && toolCallID != "" {
@@ -239,6 +248,55 @@ func (a *maxAdapter) handleCallback(ctx context.Context, client *messenger.Clien
 		return nil
 	}
 	return client.JSON(ctx, "POST", a.base+"/answers?callback_id="+url.QueryEscape(callback.CallbackID), maxAuth(), map[string]string{"notification": ""}, nil)
+}
+
+func maxCommand(text string) (string, string, bool) {
+	fields := strings.Fields(strings.TrimSpace(text))
+	if len(fields) == 0 || !strings.HasPrefix(fields[0], "/") {
+		return "", "", false
+	}
+	name := strings.ToLower(strings.TrimPrefix(fields[0], "/"))
+	if name == "" {
+		return "", "", false
+	}
+	arguments := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(text), fields[0]))
+	return name, arguments, true
+}
+
+func (a *maxAdapter) command(ctx context.Context, client *messenger.Client, peer messenger.Peer, key, name, arguments string) error {
+	result, err := client.Command(ctx, messenger.CommandRequest{Peer: peer, Message: messenger.CommandMessage{Key: key, Name: name, Arguments: arguments}})
+	if err != nil {
+		return err
+	}
+	if result.Kind == "options" {
+		return a.sendCommandOptions(ctx, client, peer, result)
+	}
+	if result.Text == "" {
+		return nil
+	}
+	_, err = a.Send(ctx, client, messenger.SendRequest{Peer: peer, Key: key, Text: result.Text, Format: result.Format})
+	return err
+}
+
+func (a *maxAdapter) sendCommandOptions(ctx context.Context, client *messenger.Client, peer messenger.Peer, result messenger.CommandResult) error {
+	rows := make([][]map[string]string, 0, (len(result.Options)+2)/3)
+	row := []map[string]string{}
+	for _, option := range result.Options {
+		row = append(row, map[string]string{"type": "callback", "text": option.Label, "payload": "command:" + result.Name + ":" + option.ID})
+		if len(row) == 3 {
+			rows = append(rows, row)
+			row = nil
+		}
+	}
+	if len(row) > 0 {
+		rows = append(rows, row)
+	}
+	body := map[string]any{
+		"text": result.Text,
+		"attachments": []any{map[string]any{"type": "inline_keyboard", "payload": map[string]any{"buttons": rows}}},
+	}
+	_, err := a.sendMessage(ctx, client, peer, "", body)
+	return err
 }
 
 func maxCustomKey(peer messenger.Peer) string {

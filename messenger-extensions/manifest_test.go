@@ -8,7 +8,7 @@ import (
 )
 
 func TestMessengerManifestsDeclareAPI3Channels(t *testing.T) {
-	for _, name := range []string{"max", "yandex", "vkteams", "viber", "express", "express-botx", "bitrix24"} {
+	for _, name := range []string{"max", "yandex", "vkteams", "viber", "express", "express-botx", "bitrix24", "command-example"} {
 		t.Run(name, func(t *testing.T) {
 			data, err := os.ReadFile(filepath.Join(name, "manifest.json"))
 			if err != nil {

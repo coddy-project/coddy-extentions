@@ -44,6 +44,7 @@ extensions:
     - path: ../build/messenger-extensions/express.zip
     - path: ../build/messenger-extensions/express-botx.zip
     - path: ../build/messenger-extensions/bitrix24.zip
+    - path: ../build/messenger-extensions/command-example.zip
 ```
 
 Paths are relative to the configuration file. A package is enabled by default;
@@ -67,6 +68,7 @@ transaction.
 | `express` | Signed Bot API callback at `POST /coddy/channels/express/main/webhook` | Direct BotX token request and `notifications/direct`, including file bodies | `EXPRESS_SECRET_KEY`; set `base_url` and `bot_id` in the manifest. The webhook JWT audience is the bot id. |
 | `express-botx` | No polling; use the native `express` package when direct Bot API callbacks are needed | `lavr/express-botx` `/healthz` and `/api/v1/send`, including file bodies | `EXPRESS_BOTX_API_KEY`; `service_url` in the manifest. |
 | `bitrix24` | `imbot.v2.Event.get` in `fetch` mode with a persistent offset | `Chat.Message.send` and `File.upload` | `BITRIX_BOT_TOKEN` and `BITRIX_WEBHOOK_TOKEN`; set `base_url` to the incoming-webhook URL and `bot_id` in the manifest. |
+| `command-example` | No platform traffic | Custom `command-example-echo` (local answer) and `command-example-prompt` (normal session turn) | No secrets. Demonstrates `contributes.commands`. |
 
 The two eXpress variants cover different transports: `express` implements the
 signed Bot API callback plus direct BotX calls, while `express-botx` delegates
@@ -137,6 +139,14 @@ With `features.steps`, `channel.step` carries normalized tool-call states. `tool
 With `features.stream`, intermediate assistant text is buffered by `MessageID` and delivered through the ordinary delivery path after a tool boundary, 700 ms of quiet or the end of the turn. With `features.reasoning`, reasoning chunks additionally arrive with `format: "reasoning"`; MAX marks them with 💭. The final answer contains only text not already delivered.
 
 MAX implements step cards, in-place updates, paged details and a 12-card turn budget in `max/steps.go`. Other packages keep their existing behavior until they declare the new capabilities.
+
+### Commands
+
+With `features.commands` and the `channels.commands` scope, `channel.command` runs `/clear`, `/resume`, `/context`, `/model`, `/mcp`, `/goal`, settings commands and `contributes.commands` through the shared session manager. `kind:"options"` describes a menu with the command `name` and option ids; the adapter returns the selection through another `channel.command`.
+
+`/clear` creates a new session without deleting the old one. `/resume` rebinds the conversation without moving history. Bindings persist in `channel-<channel>-sessions.json`, and switching is refused during an active turn. `/model`, `/mcp`, `/resume` and `/clear` require an administrator from the host-side `extensions.channels` policy; `Peer.is_admin` is not an authorization decision.
+
+Custom commands use `contributes.commands`: `message` answers locally, `prompt` uses the normal session turn and `mode` changes the session mode. MAX renders model and resume choices as inline buttons. Other adapters can use the same contract for their own commands. [`command-example`](command-example/) is the smallest working package with a local-answer command and a prompt command.
 
 ### ABI reminders
 

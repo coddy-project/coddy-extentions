@@ -35,7 +35,7 @@ The [manifest schema](manifest.schema.json) documents compatibility declarations
 | [debug-mode](debug-mode/manifest.json) | Manifest-only API v2 package: a custom Debug mode and prompt without any executable backend. |
 | [scheduled-task](scheduled-task/manifest.json) | API v2 scheduler package: direct second-precision `schedule.run` calls without an LLM turn. |
 | [telnet](telnet/manifest.json) | API v2 loopback Telnet channel: each line passes through `channel.message`, then an approved prompt uses an ordinary Coddy session. |
-| [messenger-extensions](messenger-extensions/README.md) | Seven independent API 3 Go/WASM channels: MAX, Yandex Messenger, VK Teams, Viber, eXpress Bot API + BotX, `express-botx` and Bitrix24. Includes files, cards, retries, signed webhooks and real package builds. |
+| [messenger-extensions](messenger-extensions/README.md) | Eight independent API 3 Go/WASM channels: MAX, Yandex Messenger, VK Teams, Viber, eXpress Bot API + BotX, `express-botx`, Bitrix24 and the custom-command example. Includes files, cards, retries, signed webhooks and real package builds. |
 
 ## Build an example
 
@@ -71,7 +71,7 @@ For the seven messengers, install Go 1.26 or newer and clone [`coddy-agent`](htt
 PYTHON=python messenger-extensions/build.sh
 ```
 
-The packages land in `build/messenger-extensions/<name>.zip`. Append `max`, `yandex`, `vkteams`, `viber`, `express`, `express-botx` or `bitrix24` to build only that one.
+The packages land in `build/messenger-extensions/<name>.zip`. Append `max`, `yandex`, `vkteams`, `viber`, `express`, `express-botx`, `bitrix24` or `command-example` to build only that one.
 
 Every ZIP has its manifest at the archive root. Install the chosen ZIP in **Settings → Extensions**, or name it in [`extensions.packages[]`](messenger-extensions/README.md#install-from-configyaml). The build does not enable the package.
 

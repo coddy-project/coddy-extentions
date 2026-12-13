@@ -8,9 +8,10 @@ import (
 )
 
 type Host struct {
-	Calls []messenger.HostRequest
-	Fetch func(messenger.FetchRequest) messenger.FetchResponse
-	KV    map[string]json.RawMessage
+	Calls   []messenger.HostRequest
+	Fetch   func(messenger.FetchRequest) messenger.FetchResponse
+	Command func(messenger.CommandRequest) messenger.CommandResult
+	KV      map[string]json.RawMessage
 }
 
 func (h *Host) Call(_ context.Context, request messenger.HostRequest) (json.RawMessage, error) {
@@ -26,6 +27,15 @@ func (h *Host) Call(_ context.Context, request messenger.HostRequest) (json.RawM
 			return json.Marshal(response)
 		}
 		return json.RawMessage(`{"status":200,"base64":"e30="}`), nil
+	case "channel.command":
+		var command messenger.CommandRequest
+		if err := json.Unmarshal(request.Data, &command); err != nil {
+			return nil, err
+		}
+		if h.Command != nil {
+			return json.Marshal(h.Command(command))
+		}
+		return json.RawMessage(`{"ok":true}`), nil
 	case "crypto.hmac":
 		return json.RawMessage(`{"digest":"signature"}`), nil
 	case "blob.create":

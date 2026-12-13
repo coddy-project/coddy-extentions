@@ -1,0 +1,20 @@
+{
+  "api": 3,
+  "id": "command-example",
+  "name": "Channel Command Example",
+  "version": "0.1.0",
+  "description": "A minimal custom command contributed through channel.command",
+  "backend": {"type": "wazero", "entry": "backend.wasm", "abi": 1},
+  "permissions": ["channels.serve", "channels.deliver", "channels.commands"],
+  "contributes": {
+    "commands": [
+      {"name": "command-example-echo", "description": "Return a local answer without starting a model turn"},
+      {"name": "command-example-prompt", "description": "Run a normal Coddy turn through the existing session"}
+    ],
+    "channels": [{
+      "id": "main",
+      "driver": "messenger",
+      "features": {"commands": true}
+    }]
+  }
+}

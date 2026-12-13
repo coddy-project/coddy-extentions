@@ -250,3 +250,39 @@ func maxFetches(t *testing.T, host *testutil.Host) []messenger.FetchRequest {
 	}
 	return out
 }
+
+func TestMAXCommandShowsChoicesAndAppliesSelection(t *testing.T) {
+	host := &testutil.Host{Command: func(request messenger.CommandRequest) messenger.CommandResult {
+		if request.Message.Name == "model" && request.Message.Arguments == "" {
+			return messenger.CommandResult{OK: true, Kind: "options", Name: "model", Text: "Choose", Options: []messenger.CommandOption{{ID: "test/model", Label: "test/model"}}}
+		}
+		return messenger.CommandResult{OK: true, Kind: "answer", Text: "Model switched to " + request.Message.Arguments, SessionID: "sess-1"}
+	}}
+	client := testutil.Client(host, map[string]string{"base_url": "https://max.example"})
+	adapter := &maxAdapter{}
+	peer := messenger.Peer{UserID: "42", TargetID: "user:42"}
+	if err := adapter.command(context.Background(), client, peer, "mid-1", "model", ""); err != nil {
+		t.Fatal(err)
+	}
+	request := host.LastFetch(t)
+	if !strings.Contains(request.JSONBody, "command:model:test/model") {
+		t.Fatalf("options %s", request.JSONBody)
+	}
+	if err := adapter.command(context.Background(), client, peer, "cb-1", "model", "test/model"); err != nil {
+		t.Fatal(err)
+	}
+	request = host.LastFetch(t)
+	if !strings.Contains(request.JSONBody, "Model switched to test/model") {
+		t.Fatalf("answer %s", request.JSONBody)
+	}
+}
+
+func TestMAXCommandParser(t *testing.T) {
+	name, arguments, ok := maxCommand(" /resume project graph ")
+	if !ok || name != "resume" || arguments != "project graph" {
+		t.Fatalf("name %q, arguments %q, ok %v", name, arguments, ok)
+	}
+	if _, _, ok := maxCommand("ordinary text"); ok {
+		t.Fatal("ordinary text was treated as a command")
+	}
+}

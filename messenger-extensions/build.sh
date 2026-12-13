@@ -8,7 +8,7 @@ mkdir -p "$out"
 
 packages=("$@")
 if [ "${#packages[@]}" -eq 0 ]; then
-  packages=(max yandex vkteams viber express express-botx bitrix24)
+  packages=(max yandex vkteams viber express express-botx bitrix24 command-example)
 fi
 
 for name in "${packages[@]}"; do
