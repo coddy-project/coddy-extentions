@@ -105,8 +105,23 @@ func (a *maxAdapter) Health(ctx context.Context, client *messenger.Client) error
 	return client.JSON(ctx, "GET", a.base+"/me", maxAuth(), nil, nil)
 }
 
+func (a *maxAdapter) refreshAdmins(ctx context.Context, client *messenger.Client) error {
+	ids, err := client.Admins(ctx)
+	if err != nil {
+		return err
+	}
+	a.admins = make(map[string]bool, len(ids))
+	for _, id := range ids {
+		a.admins[id] = true
+	}
+	return nil
+}
+
 func (a *maxAdapter) Serve(ctx context.Context, client *messenger.Client) error {
 	a.init(client)
+	if err := a.refreshAdmins(ctx, client); err != nil {
+		return err
+	}
 	if err := client.KVGet(ctx, "max-marker", &a.marker); err != nil {
 		return err
 	}
@@ -114,6 +129,9 @@ func (a *maxAdapter) Serve(ctx context.Context, client *messenger.Client) error 
 		return err
 	}
 	for {
+		if err := a.refreshAdmins(ctx, client); err != nil {
+			return err
+		}
 		if err := a.retryCards(ctx, client); err != nil {
 			return err
 		}

@@ -60,7 +60,7 @@ transaction.
 
 | Package | Incoming | Outgoing | Required settings and secrets |
 | --- | --- | --- | --- |
-| `max` | Long polling `GET /updates` with a persistent marker | Text, quoted files, uploads with message-only retries, edit, typing, inline cards, short step previews with full paged details and intermediate text. Reasoning is available as an opt-in and is disabled by default. | `MAX_BOT_TOKEN`. Optional `base_url` and comma-separated `admin_ids`. The manifest declares the API, upload and download hosts and `backend.net.ca_file`. |
+| `max` | Long polling `GET /updates` with a persistent marker | Text, quoted files, uploads with message-only retries, edit, typing, inline cards, short step previews with full paged details and intermediate text. Reasoning is available as an opt-in and is disabled by default. | `MAX_BOT_TOKEN`. Optional `base_url` and legacy `admin_ids`; current administrators come from the host's `extensions.channels` policy through `channel.admins`. The manifest declares the API, upload and download hosts and `backend.net.ca_file`. |
 | `yandex` | Long polling `messages/getUpdates` with a persistent offset | `sendText` with `payload_id`, `sendFile` multipart, `getFile`, typing | `YANDEX_OAUTH_TOKEN`. Optional `base_url` override. |
 | `vkteams` | Long polling `events/get` with a persistent event id | `sendText` with `request-id`, `sendFile`, file download, chat actions | `VK_TEAMS_TOKEN`. Optional `base_url` override. |
 | `viber` | Signed callback at `POST /coddy/channels/viber/main/webhook` | `send_message` text/picture/file, media download | `VIBER_AUTH_TOKEN`; `public_base_url` in the manifest must be the public HTTPS origin of this Coddy instance. Set that same callback URL in Viber. |
@@ -146,6 +146,8 @@ The host handles `/stop` acknowledgements for every adapter and reports whether 
 With `features.commands` and the `channels.commands` scope, `channel.command` runs `/clear`, `/resume`, `/context`, `/model`, `/mcp`, `/goal`, settings commands and `contributes.commands` through the shared session manager. `kind:"options"` describes a menu with the command `name` and option ids; the adapter returns the selection through another `channel.command`.
 
 `/clear` creates a new session without deleting the old one. `/resume` rebinds the conversation without moving history. Bindings persist in `channel-<channel>-sessions.json`, and switching is refused during an active turn. `/model`, `/mcp`, `/resume` and `/clear` require an administrator from the host-side `extensions.channels` policy; `Peer.is_admin` is not an authorization decision.
+
+For groups, `access: admins` limits prompts to host administrators and `users` adds an allowlist. Other admitted participants receive workspace-read-only turns. `require_workspace` disables fallback to the daemon directory. Permission requests go to every administrator's direct conversation and the first answer cancels the other cards, independently of the group's `presentation.cards` setting. MAX refreshes these administrators through `channel.admins` on each polling cycle.
 
 Custom commands use `contributes.commands`: `message` answers locally, `prompt` uses the normal session turn and `mode` changes the session mode. MAX renders model and resume choices as inline buttons. Other adapters can use the same contract for their own commands. [`command-example`](command-example/) is the smallest working package with a local-answer command and a prompt command.
 

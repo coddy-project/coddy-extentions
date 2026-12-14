@@ -11,6 +11,7 @@ type Host struct {
 	Calls   []messenger.HostRequest
 	Fetch   func(messenger.FetchRequest) messenger.FetchResponse
 	Command func(messenger.CommandRequest) messenger.CommandResult
+	Admins  []string
 	KV      map[string]json.RawMessage
 }
 
@@ -36,6 +37,8 @@ func (h *Host) Call(_ context.Context, request messenger.HostRequest) (json.RawM
 			return json.Marshal(h.Command(command))
 		}
 		return json.RawMessage(`{"ok":true}`), nil
+	case "channel.admins":
+		return json.Marshal(map[string]any{"ok": true, "admins": h.Admins})
 	case "crypto.hmac":
 		return json.RawMessage(`{"digest":"signature"}`), nil
 	case "blob.create":

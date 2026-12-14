@@ -72,6 +72,29 @@ func TestMAXIncomingMessageIncludesQuotedFiles(t *testing.T) {
 	}
 }
 
+func TestMAXChannelAdminsDrivePeerIdentity(t *testing.T) {
+	host := &testutil.Host{Admins: []string{"42"}}
+	client := testutil.Client(host, map[string]string{"base_url": "https://max.example", "admin_ids": "7"})
+	adapter := &maxAdapter{}
+	adapter.init(client)
+	if err := adapter.refreshAdmins(context.Background(), client); err != nil {
+		t.Fatal(err)
+	}
+	if peer := adapter.peer(maxUser{UserID: 42}, 0, "dialog"); !peer.IsAdmin {
+		t.Fatalf("host administrator was not recognized: %+v", peer)
+	}
+	if peer := adapter.peer(maxUser{UserID: 7}, 0, "dialog"); peer.IsAdmin {
+		t.Fatalf("manifest administrator overrode the host policy: %+v", peer)
+	}
+	host.Admins = []string{"7"}
+	if err := adapter.refreshAdmins(context.Background(), client); err != nil {
+		t.Fatal(err)
+	}
+	if peer := adapter.peer(maxUser{UserID: 7}, 0, "dialog"); !peer.IsAdmin {
+		t.Fatalf("reloaded administrator was not recognized: %+v", peer)
+	}
+}
+
 func TestMAXFileRetrySendsOnlyTheMessage(t *testing.T) {
 	calls := 0
 	var urls []string
