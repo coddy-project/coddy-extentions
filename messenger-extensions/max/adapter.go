@@ -181,10 +181,10 @@ func (a *maxAdapter) handleUpdate(ctx context.Context, client *messenger.Client,
 	if key == "" {
 		key = fmt.Sprintf("%d:%d:%d", message.Recipient.ChatID, message.Sender.UserID, message.Timestamp)
 	}
-	if strings.TrimSpace(message.Body.Text) == "/stop" {
-		return client.StopMessage(ctx, peer, key)
-	}
 	if name, arguments, ok := maxCommand(message.Body.Text); ok {
+		if name == "stop" && arguments == "" {
+			return client.StopMessage(ctx, peer, key)
+		}
 		return a.command(ctx, client, peer, key, name, arguments)
 	}
 	if a.answerCustom(ctx, client, peer, message.Body.Text) {
@@ -263,15 +263,16 @@ func (a *maxAdapter) handleCallback(ctx context.Context, client *messenger.Clien
 }
 
 func maxCommand(text string) (string, string, bool) {
-	fields := strings.Fields(strings.TrimSpace(text))
+	text = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(text), "\ufeff"))
+	fields := strings.Fields(text)
 	if len(fields) == 0 || !strings.HasPrefix(fields[0], "/") {
 		return "", "", false
 	}
-	name := strings.ToLower(strings.TrimPrefix(fields[0], "/"))
+	name := strings.TrimPrefix(strings.ToLower(strings.TrimPrefix(fields[0], "/")), "\ufeff")
 	if name == "" {
 		return "", "", false
 	}
-	arguments := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(text), fields[0]))
+	arguments := strings.TrimSpace(strings.TrimPrefix(text, fields[0]))
 	return name, arguments, true
 }
 

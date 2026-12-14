@@ -278,12 +278,50 @@ func TestMAXCommandShowsChoicesAndAppliesSelection(t *testing.T) {
 }
 
 func TestMAXCommandParser(t *testing.T) {
-	name, arguments, ok := maxCommand(" /resume project graph ")
-	if !ok || name != "resume" || arguments != "project graph" {
-		t.Fatalf("name %q, arguments %q, ok %v", name, arguments, ok)
+	for _, test := range []struct {
+		text      string
+		name      string
+		arguments string
+	}{
+		{text: " /resume project graph ", name: "resume", arguments: "project graph"},
+		{text: "\ufeff/goal now", name: "goal", arguments: "now"},
+		{text: "  \ufeff  /model test/model ", name: "model", arguments: "test/model"},
+		{text: "/\ufeffgoal later", name: "goal", arguments: "later"},
+	} {
+		name, arguments, ok := maxCommand(test.text)
+		if !ok || name != test.name || arguments != test.arguments {
+			t.Fatalf("maxCommand(%q): name %q, arguments %q, ok %v", test.text, name, arguments, ok)
+		}
 	}
 	if _, _, ok := maxCommand("ordinary text"); ok {
 		t.Fatal("ordinary text was treated as a command")
+	}
+}
+
+func TestMAXBOMStopUsesImmediatePath(t *testing.T) {
+	for _, text := range []string{"\ufeff/stop", "/\ufeffstop"} {
+		t.Run(strconv.Quote(text), func(t *testing.T) {
+			host := &testutil.Host{}
+			client := testutil.Client(host, map[string]string{"base_url": "https://max.example"})
+			adapter := &maxAdapter{}
+			update := maxUpdate{UpdateType: "message_created", Message: json.RawMessage(`{
+				"sender":{"user_id":42},"recipient":{"chat_type":"dialog"},
+				"body":{"mid":"mid-stop","text":` + strconv.Quote(text) + `}
+			}`)}
+			if err := adapter.handleUpdate(context.Background(), client, update); err != nil {
+				t.Fatal(err)
+			}
+			if len(host.Calls) != 1 || host.Calls[0].Operation != "channel.stop" {
+				t.Fatalf("host calls %+v", host.Calls)
+			}
+			var delivery messenger.Delivery
+			if err := json.Unmarshal(host.Calls[0].Data, &delivery); err != nil {
+				t.Fatal(err)
+			}
+			if delivery.Message.Key != "mid-stop" {
+				t.Fatalf("stop delivery %+v", delivery)
+			}
+		})
 	}
 }
 
