@@ -100,6 +100,11 @@ func testMAXService(t *testing.T, runtime *extensions.Runtime, entry extensions.
 	if channel.Settings["help_text"] == "" || channel.Limits.Resolved().TypingIntervalMS != 4000 {
 		t.Fatal("missing MAX settings")
 	}
+	for _, key := range []string{"tool_failure_text", "approval_requested_text"} {
+		if strings.TrimSpace(channel.Settings[key]) == "" {
+			t.Fatalf("missing MAX notice %s", key)
+		}
+	}
 	const updates = `{"marker":5,"updates":[
 		{"update_type":"bot_started","chat_id":17,"user":{"user_id":99}},
 		{"update_type":"message_created","message":{"sender":{"user_id":42},"recipient":{"chat_type":"dialog","chat_id":987},"body":{"mid":"m1","text":"/help"}}},

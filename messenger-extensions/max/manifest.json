@@ -61,6 +61,8 @@
         "mcp_enabled_text": "включён",
         "mcp_disabled_text": "отключён",
         "mcp_switched_template": "Сервер MCP {name} {status}.",
+        "tool_failure_text": "⚠️ Один из инструментов не сработал. Ответ может быть неполным.",
+        "approval_requested_text": "Запросил разрешение у администратора канала.",
         "command_error_text": "Не удалось выполнить команду.",
         "message_error_text": "Не удалось обработать сообщение.",
         "admin_required_text": "Эта команда доступна только администраторам канала.",

@@ -14,7 +14,7 @@ git clone https://github.com/coddy-project/coddy-extentions.git
 git clone https://github.com/coddy-project/coddy-agent.git
 
 # Use the same API 3 revision as CI, even after the feature branch is deleted.
-git -C coddy-agent fetch origin 034566c9204a1d9b355d760f7108bdd7e511578e
+git -C coddy-agent fetch origin 2c49c8e3663553260449fea2cfc8fd200dc8a40c
 git -C coddy-agent switch --detach FETCH_HEAD
 
 cd coddy-extentions
@@ -136,7 +136,7 @@ outgoing file ends in a visible delivery warning.
 person's answer. Deliver the later button callback or custom text through
 `Client.Answer`, which calls `channel.answer` with the same `ask_id` and `peer`.
 The host waits for that separate operation until the answer or timeout. See
-[`sdk/messenger/README.md`](https://github.com/coddy-project/coddy-agent/blob/034566c9204a1d9b355d760f7108bdd7e511578e/sdk/messenger/README.md) for the complete
+[`sdk/messenger/README.md`](https://github.com/coddy-project/coddy-agent/blob/2c49c8e3663553260449fea2cfc8fd200dc8a40c/sdk/messenger/README.md) for the complete
 manifest and callback example.
 
 ### Tool steps and intermediate messages
@@ -185,6 +185,8 @@ MAX checks `channel.admitted` before downloading attachments, dispatching comman
 `/resume` and `/model` show ten choices per page. Navigation requests the current menu from the host and edits the original message. If a search matches more than ten sessions, narrow it with `/resume <title or id>`. A single match switches sessions.
 
 After a successful `/resume`, MAX shows the latest messages in a direct chat. In a group the confirmation carries a button to publish history. Every click asks the host to check the reader's access again. The transcript is visible to the entire group once published. Administrators can also use `/history <session_id>` or `/history <session_id> 0` for the first page, newest messages first.
+
+In a group with `presentation.steps: false`, the host sends one plain warning on the first tool failure of a turn, even with `cards: false`. The warning contains no command, path or tool output. Change `tool_failure_text` in the MAX channel settings to edit it. Use `approval_requested_text` for the separate notice when the host asks administrators for permission.
 
 The host refreshes typing every four seconds (`limits.typing_interval_ms`). MAX sends `typing_on` to the group or the direct dialog id from the incoming message. The adapter keeps up to 512 dialog mappings in extension storage so separate WASM invocations can find them. When a turn ends, the host stops refreshing the indicator and MAX clears it.
 
