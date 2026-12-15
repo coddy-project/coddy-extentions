@@ -65,10 +65,10 @@ python -m zipfile -c ../build/extensions/first-extension.zip manifest.json main.
 | `scheduled-task` | `manifest.json`, `backend.wasm` |
 | `telnet` | `manifest.json`, `backend.wasm` |
 
-For the seven messengers, install Go 1.26 or newer and clone [`coddy-agent`](https://github.com/coddy-project/coddy-agent) beside this repository. Until API 3 lands on `main`, use its `feat/ext-v3` branch. From this repository's root:
+For the seven messengers, install Go 1.26 or newer and clone [`coddy-agent`](https://github.com/coddy-project/coddy-agent) beside this repository. Use the [SDK revision tested in CI](messenger-extensions/README.md#build). From this repository's root:
 
 ```bash
-PYTHON=python messenger-extensions/build.sh
+bash messenger-extensions/build.sh
 ```
 
 The packages land in `build/messenger-extensions/<name>.zip`. Append `max`, `yandex`, `vkteams`, `viber`, `express`, `express-botx`, `bitrix24` or `command-example` to build only that one.

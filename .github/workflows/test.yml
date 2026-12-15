@@ -3,30 +3,35 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+permissions:
+  contents: read
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
+          persist-credentials: false
           path: coddy-extentions
       - uses: actions/checkout@v4
         with:
           repository: coddy-project/coddy-agent
-          ref: feat/ext-v3
+          ref: 1ffc7c888ceb3b0638432ea356340434c305ac60 # API 3 SDK, coddy-agent#833
+          persist-credentials: false
           path: coddy-agent
       - uses: actions/setup-go@v5
         with:
+          cache: false
           go-version-file: coddy-agent/go.mod
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - name: Install coddy-agent UI dependencies
         working-directory: coddy-agent/external/ui
-        run: npm install
+        run: npm ci --ignore-scripts
       - name: Install example test dependencies
         working-directory: coddy-extentions
-        run: npm install
+        run: npm ci --ignore-scripts
       - name: Test examples
         working-directory: coddy-extentions
         env:
@@ -37,4 +42,7 @@ jobs:
         run: go test -race ./...
       - name: Build messenger packages
         working-directory: coddy-extentions
-        run: PYTHON=python bash messenger-extensions/build.sh
+        run: bash messenger-extensions/build.sh
+      - name: Install ZIPs and exercise the WASM ABI against Coddy
+        working-directory: coddy-extentions
+        run: bash messenger-extensions/test-packages.sh
