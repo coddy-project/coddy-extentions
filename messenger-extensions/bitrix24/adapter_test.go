@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -11,7 +12,13 @@ import (
 )
 
 func TestBitrixFileUploadUsesJSONBlobWithoutTokenInTemplate(t *testing.T) {
-	host := &testutil.Host{}
+	host := &testutil.Host{Fetch: func(request messenger.FetchRequest) messenger.FetchResponse {
+		body := `{"result":{"id":4}}`
+		if request.JSONBlob != nil {
+			body = `{"result":{"messageId":5}}`
+		}
+		return messenger.FetchResponse{Status: 200, Base64: base64.StdEncoding.EncodeToString([]byte(body))}
+	}}
 	client := testutil.Client(host, map[string]string{"base_url": "https://portal/rest/1/${BITRIX_WEBHOOK_TOKEN}", "bot_id": "15"})
 	adapter := &bitrixAdapter{}
 	peer := messenger.Peer{UserID: "u1", TargetID: "chat5235"}
@@ -49,4 +56,18 @@ func decodeBitrixBody(t *testing.T, raw string) map[string]any {
 		t.Fatal(err)
 	}
 	return body
+}
+
+func TestBitrixRejectsAppErrors(t *testing.T) {
+	host := &testutil.Host{Fetch: func(messenger.FetchRequest) messenger.FetchResponse {
+		return messenger.FetchResponse{Status: 200, Base64: base64.StdEncoding.EncodeToString([]byte(`{"error":"ACCESS_DENIED","error_description":"Permission denied"}`))}
+	}}
+	client := testutil.Client(host, nil)
+	a := &bitrixAdapter{}
+	if _, err := a.Send(context.Background(), client, messenger.SendRequest{}); err == nil || !strings.Contains(err.Error(), "ACCESS_DENIED") {
+		t.Errorf("text send error: %v", err)
+	}
+	if _, err := a.SendFile(context.Background(), client, messenger.FileRequest{}); err == nil || !strings.Contains(err.Error(), "ACCESS_DENIED") {
+		t.Errorf("file send error: %v", err)
+	}
 }

@@ -8,9 +8,33 @@ import (
 	"strings"
 
 	"github.com/EvilFreelancer/coddy-agent/sdk/messenger"
+	"github.com/coddy-project/coddy-extentions/messenger-extensions/internal/wire"
 )
 
-type expressBotxAdapter struct{ expressAdapter }
+type expressBotxAdapter struct{}
+
+func (a *expressBotxAdapter) Serve(ctx context.Context, client *messenger.Client) error {
+	for {
+		cancelled, err := client.Sleep(ctx, 30000)
+		if err != nil || cancelled {
+			return err
+		}
+	}
+}
+
+type botxResult struct {
+	Results []struct {
+		SyncID string `json:"sync_id"`
+	} `json:"results"`
+	Errors []json.RawMessage `json:"errors"`
+}
+
+func (r botxResult) response() (messenger.SendResponse, error) {
+	if len(r.Errors) != 0 || len(r.Results) == 0 || r.Results[0].SyncID == "" {
+		return messenger.SendResponse{}, fmt.Errorf("express-botx did not accept the message (%d errors)", len(r.Errors))
+	}
+	return messenger.SendResponse{MessageKey: r.Results[0].SyncID}, nil
+}
 
 func (a *expressBotxAdapter) serviceURL(client *messenger.Client) string {
 	return strings.TrimRight(client.Setting("service_url"), "/")
@@ -26,27 +50,21 @@ func (a *expressBotxAdapter) Health(ctx context.Context, client *messenger.Clien
 
 func (a *expressBotxAdapter) Send(ctx context.Context, client *messenger.Client, request messenger.SendRequest) (messenger.SendResponse, error) {
 	body := map[string]any{"chat_id": expressTarget(request.Peer, request.Conversation), "message": request.Text}
-	var response struct {
-		Results []struct {
-			SyncID string `json:"sync_id"`
-		} `json:"results"`
-		Errors []any `json:"errors"`
-	}
-	err := client.JSON(ctx, "POST", a.serviceURL(client)+"/api/v1/send", a.headers(), body, &response)
-	if err == nil && len(response.Results) == 0 {
-		err = fmt.Errorf("express-botx returned no accepted messages: %v", response.Errors)
-	}
-	if err != nil {
+	var response botxResult
+	if err := wire.JSON(ctx, client, "POST", a.serviceURL(client)+"/api/v1/send", a.headers(), body, &response); err != nil {
 		return messenger.SendResponse{}, err
 	}
-	return messenger.SendResponse{MessageKey: response.Results[0].SyncID}, nil
+	return response.response()
 }
 
 func (a *expressBotxAdapter) SendFile(ctx context.Context, client *messenger.Client, request messenger.FileRequest) (messenger.SendResponse, error) {
-	template, _ := json.Marshal(map[string]any{
+	template, err := wire.Marshal(map[string]any{
 		"chat_id": expressTarget(request.Peer, request.Conversation), "message": request.Caption,
-		"file": map[string]any{"name": request.Name, "data": "${BLOB_BASE64}"},
+		"file": map[string]any{"name": request.Name, "data": wire.Marker("${BLOB_BASE64}")},
 	})
+	if err != nil {
+		return messenger.SendResponse{}, err
+	}
 	response, err := client.Fetch(ctx, messenger.FetchRequest{
 		URL: a.serviceURL(client) + "/api/v1/send", Method: "POST", Headers: a.headers(),
 		JSONBlob: &messenger.JSONBlob{Template: string(template), Handle: request.Handle}, TimeoutMS: 120000,
@@ -54,23 +72,29 @@ func (a *expressBotxAdapter) SendFile(ctx context.Context, client *messenger.Cli
 	if err != nil {
 		return messenger.SendResponse{}, err
 	}
-	var result struct {
-		Results []struct {
-			SyncID string `json:"sync_id"`
-		} `json:"results"`
-		Errors []any `json:"errors"`
+	if response.Status < 200 || response.Status >= 300 {
+		return messenger.SendResponse{}, fmt.Errorf("express-botx file send returned HTTP %d", response.Status)
 	}
-	if response.Base64 != "" {
-		data, err := base64.StdEncoding.DecodeString(response.Base64)
-		if err != nil {
-			return messenger.SendResponse{}, err
-		}
-		if err := json.Unmarshal(data, &result); err != nil {
-			return messenger.SendResponse{}, err
-		}
+	data, err := base64.StdEncoding.DecodeString(response.Base64)
+	if err != nil {
+		return messenger.SendResponse{}, err
 	}
-	if response.Status < 200 || response.Status >= 300 || len(result.Results) == 0 {
-		return messenger.SendResponse{}, fmt.Errorf("express-botx file send failed: %v", result.Errors)
+	var result botxResult
+	if err := json.Unmarshal(data, &result); err != nil {
+		return messenger.SendResponse{}, err
 	}
-	return messenger.SendResponse{MessageKey: result.Results[0].SyncID}, nil
+	return result.response()
+}
+
+func expressTarget(peer messenger.Peer, conversation string) string {
+	if peer.TargetID != "" {
+		return peer.TargetID
+	}
+	if peer.ChatID != "" {
+		return peer.ChatID
+	}
+	if peer.UserID != "" {
+		return peer.UserID
+	}
+	return strings.TrimPrefix(strings.TrimPrefix(conversation, "chat:"), "user:")
 }

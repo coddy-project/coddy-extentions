@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/EvilFreelancer/coddy-agent/sdk/messenger"
+	"github.com/coddy-project/coddy-extentions/messenger-extensions/internal/wire"
 )
 
 const bitrixBotTokenField = "bot" + "Token"
@@ -35,7 +36,7 @@ func (a *bitrixAdapter) Serve(ctx context.Context, client *messenger.Client) err
 	}
 	for {
 		// The placeholder is expanded by the host; no credential is embedded.
-		body := map[string]any{"botId": bitrixBotID(a.botID), bitrixBotTokenField: bitrixBotTokenPlaceholder, "limit": 50}
+		body := map[string]any{"botId": bitrixBotID(a.botID), bitrixBotTokenField: wire.Marker(bitrixBotTokenPlaceholder), "limit": 50}
 		if a.offset > 0 {
 			body["offset"] = a.offset
 		}
@@ -64,7 +65,7 @@ func (a *bitrixAdapter) Serve(ctx context.Context, client *messenger.Client) err
 				HasMore    bool  `json:"hasMore"`
 			} `json:"result"`
 		}
-		err := client.JSON(ctx, "POST", a.baseURL+"/imbot.v2.Event.get", nil, body, &response)
+		err := wire.JSON(ctx, client, "POST", a.baseURL+"/imbot.v2.Event.get", nil, body, &response)
 		if err != nil {
 			cancelled, sleepErr := client.Sleep(ctx, 1000)
 			if sleepErr != nil || cancelled {
@@ -124,28 +125,37 @@ func bitrixBotID(id string) any {
 	return id
 }
 
+type bitrixSendResult struct {
+	Error  string `json:"error"`
+	Result struct {
+		ID        int64 `json:"id"`
+		MessageID int64 `json:"messageId"`
+	} `json:"result"`
+}
+
 func (a *bitrixAdapter) Send(ctx context.Context, client *messenger.Client, request messenger.SendRequest) (messenger.SendResponse, error) {
 	a.init(client)
 	body := map[string]any{
-		"botId": bitrixBotID(a.botID), bitrixBotTokenField: bitrixBotTokenPlaceholder,
+		"botId": bitrixBotID(a.botID), bitrixBotTokenField: wire.Marker(bitrixBotTokenPlaceholder),
 		"dialogId": bitrixTarget(request.Peer, request.Conversation),
 		"fields":   map[string]any{"message": request.Text},
 	}
-	var response struct {
-		Result struct {
-			ID int64 `json:"id"`
-		} `json:"result"`
+	var response bitrixSendResult
+	if err := wire.JSON(ctx, client, "POST", a.baseURL+"/imbot.v2.Chat.Message.send", nil, body, &response); err != nil {
+		return messenger.SendResponse{}, err
 	}
-	err := client.JSON(ctx, "POST", a.baseURL+"/imbot.v2.Chat.Message.send", nil, body, &response)
-	return messenger.SendResponse{MessageKey: strconv.FormatInt(response.Result.ID, 10)}, err
+	return response.message(response.Result.ID)
 }
 
 func (a *bitrixAdapter) SendFile(ctx context.Context, client *messenger.Client, request messenger.FileRequest) (messenger.SendResponse, error) {
 	a.init(client)
-	template, _ := json.Marshal(map[string]any{
-		"botId": bitrixBotID(a.botID), bitrixBotTokenField: bitrixBotTokenPlaceholder, "dialogId": bitrixTarget(request.Peer, request.Conversation),
-		"fields": map[string]any{"name": request.Name, "content": "${BLOB_BASE64}", "message": request.Caption},
+	template, err := wire.Marshal(map[string]any{
+		"botId": bitrixBotID(a.botID), bitrixBotTokenField: wire.Marker(bitrixBotTokenPlaceholder), "dialogId": bitrixTarget(request.Peer, request.Conversation),
+		"fields": map[string]any{"name": request.Name, "content": wire.Marker("${BLOB_BASE64}"), "message": request.Caption},
 	})
+	if err != nil {
+		return messenger.SendResponse{}, err
+	}
 	response, err := client.Fetch(ctx, messenger.FetchRequest{
 		URL: a.baseURL + "/imbot.v2.File.upload", Method: "POST",
 		JSONBlob: &messenger.JSONBlob{Template: string(template), Handle: request.Handle}, TimeoutMS: 120000,
@@ -153,22 +163,26 @@ func (a *bitrixAdapter) SendFile(ctx context.Context, client *messenger.Client, 
 	if err != nil {
 		return messenger.SendResponse{}, err
 	}
-	var result struct {
-		Result struct {
-			MessageID int64 `json:"messageId"`
-		} `json:"result"`
-	}
-	if response.Base64 != "" {
-		data, err := base64.StdEncoding.DecodeString(response.Base64)
-		if err != nil {
-			return messenger.SendResponse{}, err
-		}
-		if err := json.Unmarshal(data, &result); err != nil {
-			return messenger.SendResponse{}, err
-		}
-	}
 	if response.Status < 200 || response.Status >= 300 {
-		return messenger.SendResponse{}, fmt.Errorf("file upload returned HTTP %d", response.Status)
+		return messenger.SendResponse{}, fmt.Errorf("Bitrix24 file upload returned HTTP %d", response.Status)
 	}
-	return messenger.SendResponse{MessageKey: strconv.FormatInt(result.Result.MessageID, 10)}, nil
+	data, err := base64.StdEncoding.DecodeString(response.Base64)
+	if err != nil {
+		return messenger.SendResponse{}, err
+	}
+	var result bitrixSendResult
+	if err := json.Unmarshal(data, &result); err != nil {
+		return messenger.SendResponse{}, err
+	}
+	return result.message(result.Result.MessageID)
+}
+
+func (r bitrixSendResult) message(id int64) (messenger.SendResponse, error) {
+	if r.Error != "" {
+		return messenger.SendResponse{}, fmt.Errorf("Bitrix24 send failed: %s", r.Error)
+	}
+	if id <= 0 {
+		return messenger.SendResponse{}, errors.New("Bitrix24 send response has no message ID")
+	}
+	return messenger.SendResponse{MessageKey: strconv.FormatInt(id, 10)}, nil
 }

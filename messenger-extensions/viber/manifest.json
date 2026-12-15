@@ -10,7 +10,7 @@
     "channels": [{
       "id": "main",
       "driver": "messenger",
-      "settings": {"public_base_url": "https://bot.example.org"},
+      "settings": {"public_base_url": "https://bot.example.org", "trusted_media_hosts": ""},
       "features": {"files": true, "measure": true},
       "webhook": {"algorithm": "hmac-sha256", "secret_env": "VIBER_AUTH_TOKEN", "signature_header": "X-Viber-Content-Signature"},
       "limits": {"text_units": 6000, "document_bytes": 52428800, "video_bytes": 27262976, "audio_bytes": 52428800}

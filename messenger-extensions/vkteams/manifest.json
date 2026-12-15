@@ -10,7 +10,7 @@
     "channels": [{
       "id": "main",
       "driver": "messenger",
-      "settings": {"base_url": "https://api.myteam.mail.ru"},
+      "settings": {"base_url": "https://api.myteam.mail.ru", "trusted_media_hosts": ""},
       "features": {"files": true, "typing": true, "measure": true},
       "limits": {"text_units": 4096, "document_bytes": 134217728, "video_bytes": 134217728, "audio_bytes": 134217728}
     }]

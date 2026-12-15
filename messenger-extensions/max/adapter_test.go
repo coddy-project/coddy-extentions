@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"strconv"
 	"strings"
 	"testing"
@@ -115,8 +116,9 @@ func TestMAXFileRetrySendsOnlyTheMessage(t *testing.T) {
 	client := testutil.Client(host, map[string]string{"base_url": "https://max.example"})
 	adapter := &maxAdapter{}
 	request := messenger.FileRequest{Peer: messenger.Peer{UserID: "42", TargetID: "user:42"}, Key: "turn-1:file:1", Handle: "blob-1", Name: "report.txt", Caption: "report"}
-	if _, err := adapter.SendFile(context.Background(), client, request); err == nil {
-		t.Fatal("the first message unexpectedly succeeded")
+	var failure *messenger.Failure
+	if _, err := adapter.SendFile(context.Background(), client, request); !errors.As(err, &failure) || failure.Code != "attachment.not.ready" || !failure.Transient || !failure.Replayable {
+		t.Fatalf("expected replayable attachment readiness failure, got %#v", err)
 	}
 	response, err := adapter.SendFile(context.Background(), client, request)
 	if err != nil || response.MessageKey != "mid-1" {
@@ -199,11 +201,11 @@ func TestMAXStepDetailsPagesAndCardRestore(t *testing.T) {
 	client := testutil.Client(host, map[string]string{"base_url": "https://max.example"})
 	adapter := &maxAdapter{}
 	step := messenger.Step{ToolCallID: "call-1", Title: "df -h", Status: "completed", Text: strings.Repeat("x", maxStepPageText+10), Seq: 1}
-	if err := client.KVPut(context.Background(), "max-step:call-1", step); err != nil {
+	if err := saveMAXStep(context.Background(), client, "mid-1", step); err != nil {
 		t.Fatal(err)
 	}
-	update := maxUpdate{MessageID: "mid-1"}
-	if err := adapter.showStepDetails(context.Background(), client, update, "cb-1", "call-1", "1"); err != nil {
+	update := maxUpdate{MessageID: "mid-1", Callback: json.RawMessage(`{"callback_id":"cb-1","payload":"step:call-1:1","user":{"user_id":42}}`)}
+	if err := adapter.handleCallback(context.Background(), client, update); err != nil {
 		t.Fatal(err)
 	}
 	fetches := maxFetches(t, host)
@@ -211,18 +213,89 @@ func TestMAXStepDetailsPagesAndCardRestore(t *testing.T) {
 	if !strings.Contains(request.JSONBody, "Страница 2/2") || !strings.Contains(request.JSONBody, "step:call-1:card") {
 		t.Fatalf("details %s", request.JSONBody)
 	}
-	if err := adapter.showStepDetails(context.Background(), client, update, "", "call-1", "card"); err != nil {
+	update.Callback = json.RawMessage(`{"callback_id":"cb-restore","payload":"step:call-1:card","user":{"user_id":42}}`)
+	if err := adapter.handleCallback(context.Background(), client, update); err != nil {
 		t.Fatal(err)
 	}
 	fetches = maxFetches(t, host)
-	if !strings.Contains(fetches[len(fetches)-1].JSONBody, "Подробности") {
-		t.Fatalf("card keyboard was not restored: %+v", fetches[len(fetches)-1])
+	if len(fetches) != 4 || !strings.Contains(fetches[2].JSONBody, "Подробности") || !strings.Contains(fetches[3].URL, "/answers?callback_id=cb-restore") {
+		t.Fatalf("card restore was not edited and acknowledged: %+v", fetches)
+	}
+}
+
+func TestMAXStepDetailsAreIsolatedByMessage(t *testing.T) {
+	ctx := context.Background()
+	midA := "mid-a-" + strings.Repeat("a", 256)
+	host := &maxFailingHost{fail: func(request messenger.HostRequest) error {
+		if request.Operation == "kv.get" || request.Operation == "kv.put" {
+			var body struct {
+				Key string `json:"key"`
+			}
+			if err := json.Unmarshal(request.Data, &body); err != nil {
+				return err
+			}
+			if body.Key == "" || len(body.Key) > 256 {
+				return errors.New("kv requires a nonempty key of at most 256 bytes")
+			}
+		}
+		return nil
+	}}
+	host.Fetch = func(request messenger.FetchRequest) messenger.FetchResponse {
+		if request.Method != "POST" || !strings.Contains(request.URL, "/messages?") {
+			return messenger.FetchResponse{Status: 200}
+		}
+		mid := "mid-b"
+		if strings.Contains(request.URL, "chat_id=7") {
+			mid = midA
+		}
+		return messenger.FetchResponse{Status: 200, Base64: base64.StdEncoding.EncodeToString([]byte(`{"message":{"body":{"mid":"` + mid + `"}}}`))}
+	}
+	client := messenger.NewClient(host, messenger.Channel{Name: "demo/main"})
+	adapter := &maxAdapter{}
+	for _, chat := range []string{"7", "8"} {
+		request := messenger.StepRequest{TurnID: "turn-" + chat, Peer: messenger.Peer{TargetID: "chat:" + chat}, Step: messenger.Step{ToolCallID: "reused-call", Text: "output for chat " + chat, Seq: 1}}
+		response, err := adapter.Step(ctx, client, request)
+		if err != nil || response.MessageKey == "" {
+			t.Fatalf("step response %+v, error %v", response, err)
+		}
+		if chat == "7" {
+			request.MessageKey = response.MessageKey
+			request.Step.Seq = 2
+			request.Step.Text = "updated output for chat 7"
+			if _, err := adapter.Step(ctx, client, request); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	host.Calls = nil
+	update := maxUpdate{MessageID: midA, Callback: json.RawMessage(`{"callback_id":"cb-1","payload":"step:reused-call:0","user":{"user_id":42}}`)}
+	if err := adapter.handleCallback(ctx, client, update); err != nil {
+		t.Fatal(err)
+	}
+	fetches := maxFetches(t, &host.Host)
+	if len(fetches) != 2 || !strings.Contains(fetches[0].JSONBody, "updated output for chat 7") || strings.Contains(fetches[0].JSONBody, "output for chat 8") {
+		t.Fatalf("wrong details for the original card: %+v", fetches)
+	}
+	for _, tc := range []struct{ mid, call string }{{midA, "wrong-call"}, {"unknown-mid", "reused-call"}, {"", "reused-call"}} {
+		host.Calls = nil
+		update.MessageID = tc.mid
+		update.Callback = json.RawMessage(`{"callback_id":"cb-reject","payload":"step:` + tc.call + `:0","user":{"user_id":42}}`)
+		if err := adapter.handleCallback(ctx, client, update); err != nil {
+			t.Fatal(err)
+		}
+		if fetches := maxFetches(t, &host.Host); len(fetches) != 1 || !strings.Contains(fetches[0].URL, "/answers?") {
+			t.Fatalf("step details should be rejected for %+v: %+v", tc, fetches)
+		}
 	}
 }
 
 func TestMAXStepOverflowUsesOneSummary(t *testing.T) {
 	host := &testutil.Host{Fetch: func(request messenger.FetchRequest) messenger.FetchResponse {
-		return messenger.FetchResponse{Status: 200, Base64: base64.StdEncoding.EncodeToString([]byte(`{"message":{"body":{"mid":"mid-overflow"}}}`))}
+		mid := "mid-visible"
+		if strings.Contains(request.JSONBody, "Ещё ") {
+			mid = "mid-overflow"
+		}
+		return messenger.FetchResponse{Status: 200, Base64: base64.StdEncoding.EncodeToString([]byte(`{"message":{"body":{"mid":"` + mid + `"}}}`))}
 	}}
 	client := testutil.Client(host, map[string]string{"base_url": "https://max.example"})
 	adapter := &maxAdapter{}
@@ -237,6 +310,19 @@ func TestMAXStepOverflowUsesOneSummary(t *testing.T) {
 	last := host.LastFetch(t)
 	if !strings.Contains(last.JSONBody, "Ещё 2 шагов") || !strings.Contains(last.URL, "message_id=mid-overflow") {
 		t.Fatalf("overflow %+v", last)
+	}
+	before := len(maxFetches(t, host))
+	request := messenger.StepRequest{TurnID: "turn-1", MessageKey: "mid-overflow", Step: messenger.Step{ToolCallID: "call-13", Seq: 2, Status: "completed", Text: "hidden result"}}
+	if _, err := adapter.Step(context.Background(), client, request); err != nil {
+		t.Fatal(err)
+	}
+	if got := len(maxFetches(t, host)); got != before {
+		t.Fatalf("a hidden step overwrote the overflow summary: %+v", host.LastFetch(t))
+	}
+	for key, value := range host.KV {
+		if strings.Contains(string(value), `"tool_call_id":"call-13"`) || strings.Contains(string(value), "hidden result") {
+			t.Fatalf("hidden step persisted in %s: %s", key, value)
+		}
 	}
 }
 
@@ -291,12 +377,13 @@ func TestMAXCommandShowsChoicesAndAppliesSelection(t *testing.T) {
 	if !strings.Contains(request.JSONBody, "command:model:test/model") {
 		t.Fatalf("options %s", request.JSONBody)
 	}
-	if err := adapter.command(context.Background(), client, peer, "cb-1", "model", "test/model"); err != nil {
+	update := maxUpdate{UpdateType: "message_callback", Callback: json.RawMessage(`{"callback_id":"cb-1","payload":"command:model:test/model","user":{"user_id":42}}`)}
+	if err := adapter.handleCallback(context.Background(), client, update); err != nil {
 		t.Fatal(err)
 	}
-	request = host.LastFetch(t)
-	if !strings.Contains(request.JSONBody, "Model switched to test/model") {
-		t.Fatalf("answer %s", request.JSONBody)
+	fetches := maxFetches(t, host)
+	if len(fetches) != 3 || !strings.Contains(fetches[1].JSONBody, "Model switched to test/model") || !strings.Contains(fetches[2].URL, "/answers?callback_id=cb-1") {
+		t.Fatalf("command was not applied and acknowledged: %+v", fetches)
 	}
 }
 
@@ -365,8 +452,11 @@ func TestMAXCardAnswerNamesChoiceAndRetriesAFailedEdit(t *testing.T) {
 		t.Fatal(err)
 	}
 	update := maxUpdate{UpdateType: "message_callback", Message: json.RawMessage(`{"recipient":{"chat_id":7,"chat_type":"chat"}}`), Callback: json.RawMessage(`{"callback_id":"cb-1","payload":"ask:ask-retry:allow","user":{"user_id":42}}`)}
-	if err := adapter.handleCallback(context.Background(), client, update); err == nil {
-		t.Fatal("the failed edit unexpectedly succeeded")
+	if err := adapter.handleCallback(context.Background(), client, update); err != nil {
+		t.Fatalf("a failed keyboard edit blocked the answer: %v", err)
+	}
+	if request := host.LastFetch(t); !strings.Contains(request.URL, "/answers?callback_id=cb-1") {
+		t.Fatalf("callback not acknowledged: %+v", request)
 	}
 	var mid string
 	if err := client.KVGet(context.Background(), maxCardKey("ask-retry"), &mid); err != nil || mid != "mid-card" {
@@ -380,6 +470,15 @@ func TestMAXCardAnswerNamesChoiceAndRetriesAFailedEdit(t *testing.T) {
 	}
 	if body := host.LastFetch(t).JSONBody; !strings.Contains(body, "Ответ: Allow") {
 		t.Fatalf("settled card %s", body)
+	}
+	answers := 0
+	for _, call := range host.Calls {
+		if call.Operation == "channel.answer" {
+			answers++
+		}
+	}
+	if answers != 1 || edits != 2 {
+		t.Fatalf("answers %d, edits %d", answers, edits)
 	}
 	var pending []string
 	if err := client.KVGet(context.Background(), maxPendingCardsKey, &pending); err != nil || len(pending) != 0 {
@@ -404,5 +503,160 @@ func TestMAXPlainTextOmitsFormat(t *testing.T) {
 	}
 	if _, format = maxRenderedText("x", "html"); format != "html" {
 		t.Fatalf("html became %q", format)
+	}
+}
+
+func TestMAXFileAmbiguousPostIsNotReplayable(t *testing.T) {
+	host := &testutil.Host{Fetch: func(request messenger.FetchRequest) messenger.FetchResponse {
+		if strings.Contains(request.URL, "/uploads?") {
+			return messenger.FetchResponse{Status: 200, Base64: base64.StdEncoding.EncodeToString([]byte(`{"url":"https://upload.example","token":"token"}`))}
+		}
+		return messenger.FetchResponse{Status: 503, Base64: base64.StdEncoding.EncodeToString([]byte(`{"code":"gateway.error","message":"not attachment.not.ready"}`))}
+	}}
+	adapter := &maxAdapter{}
+	_, err := adapter.SendFile(context.Background(), testutil.Client(host, nil), messenger.FileRequest{Key: "file-1"})
+	var failure *messenger.Failure
+	if !errors.As(err, &failure) || failure.Code != "http_503" || !failure.Transient || failure.Replayable {
+		t.Fatalf("ambiguous post failure: %#v", err)
+	}
+}
+
+type maxFailingHost struct {
+	testutil.Host
+	fail func(messenger.HostRequest) error
+}
+
+func (h *maxFailingHost) Call(ctx context.Context, request messenger.HostRequest) (json.RawMessage, error) {
+	if err := h.fail(request); err != nil {
+		return nil, err
+	}
+	return h.Host.Call(ctx, request)
+}
+
+func TestMAXCustomAnswerKeepsMarkerUntilAccepted(t *testing.T) {
+	ctx := context.Background()
+	key := maxCustomKey(messenger.Peer{UserID: "42"})
+	host := &maxFailingHost{}
+	failure := &messenger.Failure{Code: "network_error", Transient: true}
+	answers := 0
+	host.fail = func(request messenger.HostRequest) error {
+		if request.Operation == "channel.answer" {
+			answers++
+			if value := string(host.KV[key]); value != `"ask-1"` {
+				t.Errorf("marker at answer attempt is %s", value)
+			}
+			if answers == 1 {
+				return failure
+			}
+		}
+		if request.Operation == "channel.deliver" {
+			t.Error("custom answer fell through as a prompt")
+		}
+		return nil
+	}
+	client := messenger.NewClient(host, messenger.Channel{Name: "demo/main"})
+	if err := client.KVPut(ctx, key, "ask-1"); err != nil {
+		t.Fatal(err)
+	}
+	adapter := &maxAdapter{}
+	update := maxUpdate{UpdateType: "message_created", Message: json.RawMessage(`{"sender":{"user_id":42},"body":{"mid":"m1","text":"my answer"}}`)}
+	if err := adapter.handleUpdate(ctx, client, update); !errors.Is(err, failure) {
+		t.Fatalf("first attempt: %v", err)
+	}
+	if err := adapter.handleUpdate(ctx, client, update); err != nil {
+		t.Fatal(err)
+	}
+	if value := string(host.KV[key]); answers != 2 || value != `""` {
+		t.Fatalf("answers %d, marker after acceptance %s", answers, value)
+	}
+}
+
+func BenchmarkMAXClipLargeOutput(b *testing.B) {
+	text := strings.Repeat("sample.txt 🙂 ", 20000)
+	for b.Loop() {
+		clipMAXText(text, maxStepPreviewText)
+	}
+}
+
+func TestMAXSendPreservesLiteralTemplateText(t *testing.T) {
+	host := &testutil.Host{}
+	adapter := &maxAdapter{}
+	text := `example ${MAX_BOT_TOKEN}`
+	if _, err := adapter.Send(context.Background(), testutil.Client(host, nil), messenger.SendRequest{Text: text}); err != nil {
+		t.Fatal(err)
+	}
+	request := host.LastFetch(t)
+	var body struct {
+		Text string `json:"text"`
+	}
+	if err := json.Unmarshal([]byte(request.JSONBody), &body); err != nil || body.Text != text || strings.Contains(request.JSONBody, "${") {
+		t.Fatalf("JSON text was not escaped and preserved: %s (%v)", request.JSONBody, err)
+	}
+	if request.Headers["Authorization"] != "${MAX_BOT_TOKEN}" {
+		t.Fatalf("authorization marker changed: %v", request.Headers)
+	}
+}
+
+func TestMAXDownloadRejectsTemplatedURL(t *testing.T) {
+	host := &testutil.Host{}
+	adapter := &maxAdapter{}
+	var attachment maxAttachment
+	attachment.Type = "file"
+	attachment.Payload.URL = `https://media.example/${MAX_BOT_TOKEN}`
+	if _, err := adapter.download(context.Background(), testutil.Client(host, nil), attachment); err == nil {
+		t.Fatal("expected media URL to be rejected")
+	}
+	if fetches := maxFetches(t, host); len(fetches) != 0 {
+		t.Fatalf("unexpected fetch for rejected media URL: %v", fetches)
+	}
+}
+
+func TestMAXForbiddenCustomAnswerIsNotDeliveredAsPrompt(t *testing.T) {
+	ctx := context.Background()
+	host := &maxFailingHost{fail: func(request messenger.HostRequest) error {
+		if request.Operation == "channel.answer" {
+			return &messenger.Failure{Code: "permission_denied"}
+		}
+		return nil
+	}}
+	client := messenger.NewClient(host, messenger.Channel{Name: "demo/main"})
+	key := maxCustomKey(messenger.Peer{UserID: "42"})
+	if err := client.KVPut(ctx, key, "ask-1"); err != nil {
+		t.Fatal(err)
+	}
+	adapter := &maxAdapter{}
+	update := maxUpdate{UpdateType: "message_created", Message: json.RawMessage(`{"sender":{"user_id":42},"body":{"mid":"m1","text":"forbidden answer"}}`)}
+	if err := adapter.handleUpdate(ctx, client, update); err != nil {
+		t.Fatal(err)
+	}
+	for _, call := range host.Calls {
+		if call.Operation == "channel.deliver" {
+			t.Fatal("forbidden answer fell through as a prompt")
+		}
+	}
+	if marker := string(host.KV[key]); marker != `""` {
+		t.Fatalf("forbidden card still captures text: %s", marker)
+	}
+}
+
+func TestMAXStepCacheFitsHostValueLimit(t *testing.T) {
+	ctx := context.Background()
+	host := &testutil.Host{}
+	client := testutil.Client(host, nil)
+	step := messenger.Step{ToolCallID: "call", Text: strings.Repeat("\x00", 256<<10)}
+	for _, mid := range []string{"oldest", "newest"} {
+		if err := saveMAXStep(ctx, client, mid, step); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if size := len(host.KV[maxStepDetailsKey]); size == 0 || size > 64<<10 {
+		t.Fatalf("cached KV value is %d bytes", size)
+	}
+	var saved []maxSavedStep
+	if err := client.KVGet(ctx, maxStepDetailsKey, &saved); err != nil {
+		t.Fatal(err)
+	}
+	if len(saved) != 1 || !strings.HasSuffix(saved[0].Step.Text, "…") || len(saved[0].Step.Text) > 8<<10 {
+		t.Fatal("oversized details were not truncated and the older entry was not evicted")
 	}
 }

@@ -10,10 +10,10 @@
     "channels": [{
       "id": "main",
       "driver": "messenger",
-      "settings": {"base_url": "https://express.example.com", "bot_id": "00000000-0000-0000-0000-000000000000"},
+      "settings": {"base_url": "https://express.example.com", "bot_id": "00000000-0000-0000-0000-000000000000", "trusted_media_hosts": ""},
       "features": {"files": true, "measure": true},
       "webhook": {"algorithm": "jwt-hs256", "secret_env": "EXPRESS_SECRET_KEY", "signature_header": "Authorization", "audience": "${bot_id}"},
-      "limits": {"text_units": 6000, "document_bytes": 134217728, "video_bytes": 134217728, "audio_bytes": 134217728}
+      "limits": {"text_units": 6000, "document_bytes": 2097152, "video_bytes": 2097152, "audio_bytes": 2097152}
     }]
   }
 }

@@ -2,14 +2,17 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"net/url"
 	"strconv"
 	"strings"
 	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/EvilFreelancer/coddy-agent/sdk/messenger"
+	"github.com/coddy-project/coddy-extentions/messenger-extensions/internal/wire"
 )
 
 const (
@@ -17,13 +20,13 @@ const (
 	maxStepCardText    = 3500
 	maxStepPreviewText = 500
 	maxStepPageText    = 2000
+	maxStepDetailsKey  = "max-step-details-v2"
+	maxStepCacheBytes  = 64 << 10
+	maxStepCacheCards  = 24
 )
 
 func (a *maxAdapter) Step(ctx context.Context, client *messenger.Client, request messenger.StepRequest) (messenger.StepResponse, error) {
 	a.init(client)
-	if err := client.KVPut(ctx, "max-step:"+request.Step.ToolCallID, request.Step); err != nil {
-		return messenger.StepResponse{}, err
-	}
 	if request.Step.Seq == 1 {
 		count := 0
 		if err := client.KVGet(ctx, "max-step-count:"+request.TurnID, &count); err != nil {
@@ -36,6 +39,23 @@ func (a *maxAdapter) Step(ctx context.Context, client *messenger.Client, request
 		if count > maxStepsPerTurn {
 			return a.stepOverflow(ctx, client, request, count-maxStepsPerTurn)
 		}
+	} else {
+		var overflow string
+		if err := client.KVGet(ctx, "max-step-overflow:"+request.TurnID, &overflow); err != nil {
+			return messenger.StepResponse{}, err
+		}
+		if request.MessageKey != "" && request.MessageKey == overflow {
+			return messenger.StepResponse{MessageKey: request.MessageKey}, nil
+		}
+		if request.MessageKey == "" {
+			var count int
+			if err := client.KVGet(ctx, "max-step-count:"+request.TurnID, &count); err != nil {
+				return messenger.StepResponse{}, err
+			}
+			if count > maxStepsPerTurn {
+				return messenger.StepResponse{}, nil
+			}
+		}
 	}
 	body := map[string]any{
 		"text": maxStepText(request.Step),
@@ -43,15 +63,71 @@ func (a *maxAdapter) Step(ctx context.Context, client *messenger.Client, request
 			"buttons": []any{[]map[string]string{{"type": "callback", "text": "Подробности", "payload": "step:" + request.Step.ToolCallID + ":0"}}},
 		}}},
 	}
-	if request.MessageKey == "" {
+	mid := request.MessageKey
+	if mid == "" {
 		response, err := a.sendMessage(ctx, client, request.Peer, request.Conversation, body)
-		return messenger.StepResponse{MessageKey: response.MessageKey}, err
+		if err != nil {
+			return messenger.StepResponse{}, err
+		}
+		mid = response.MessageKey
+	} else {
+		query := url.Values{"message_id": {mid}, "disable_link_preview": {"true"}}
+		if err := wire.JSON(ctx, client, "PUT", a.base+"/messages?"+query.Encode(), maxAuth(), body, nil); err != nil {
+			return messenger.StepResponse{}, err
+		}
 	}
-	query := url.Values{"message_id": {request.MessageKey}, "disable_link_preview": {"true"}}
-	if err := client.JSON(ctx, "PUT", a.base+"/messages?"+query.Encode(), maxAuth(), body, nil); err != nil {
-		return messenger.StepResponse{}, err
+	if mid != "" {
+		if err := saveMAXStep(ctx, client, mid, request.Step); err != nil {
+			return messenger.StepResponse{}, err
+		}
 	}
-	return messenger.StepResponse{MessageKey: request.MessageKey}, nil
+	return messenger.StepResponse{MessageKey: mid}, nil
+}
+
+type maxSavedStep struct {
+	MessageHash [sha256.Size]byte `json:"message_hash"`
+	Step        messenger.Step    `json:"step"`
+}
+
+func saveMAXStep(ctx context.Context, client *messenger.Client, mid string, step messenger.Step) error {
+	var saved []maxSavedStep
+	if err := client.KVGet(ctx, maxStepDetailsKey, &saved); err != nil {
+		return err
+	}
+	hash := sha256.Sum256([]byte(mid))
+	kept := saved[:0]
+	for _, current := range saved {
+		if current.MessageHash != hash {
+			kept = append(kept, current)
+		}
+	}
+	step.Text = limitMAXStepField(step.Text, 8<<10)
+	step.Title = limitMAXStepField(step.Title, 512)
+	step.Name = limitMAXStepField(step.Name, 512)
+	kept = append(kept, maxSavedStep{MessageHash: hash, Step: step})
+	kept = kept[max(0, len(kept)-maxStepCacheCards):]
+	for len(kept) > 0 {
+		data, err := json.Marshal(kept)
+		if err != nil {
+			return err
+		}
+		if len(data) <= maxStepCacheBytes {
+			return client.KVPut(ctx, maxStepDetailsKey, json.RawMessage(data))
+		}
+		kept = kept[1:]
+	}
+	return nil
+}
+
+func limitMAXStepField(text string, limit int) string {
+	if len(text) <= limit {
+		return text
+	}
+	end := limit - len("…")
+	for !utf8.RuneStart(text[end]) {
+		end--
+	}
+	return text[:end] + "…"
 }
 
 func (a *maxAdapter) stepOverflow(ctx context.Context, client *messenger.Client, request messenger.StepRequest, hidden int) (messenger.StepResponse, error) {
@@ -64,7 +140,7 @@ func (a *maxAdapter) stepOverflow(ctx context.Context, client *messenger.Client,
 	body := map[string]any{"text": fmt.Sprintf("⚙️ Ещё %d шагов не показываю: за один ход их было слишком много", hidden)}
 	if messageKey != "" {
 		query := url.Values{"message_id": {messageKey}, "disable_link_preview": {"true"}}
-		if err := client.JSON(ctx, "PUT", a.base+"/messages?"+query.Encode(), maxAuth(), body, nil); err != nil {
+		if err := wire.JSON(ctx, client, "PUT", a.base+"/messages?"+query.Encode(), maxAuth(), body, nil); err != nil {
 			return messenger.StepResponse{}, err
 		}
 		return messenger.StepResponse{MessageKey: messageKey}, nil
@@ -100,24 +176,38 @@ func maxStepText(step messenger.Step) string {
 }
 
 func clipMAXText(text string, budget int) string {
-	if len(utf16.Encode([]rune(quietMAXLinks(text)))) <= budget {
-		return text
+	if budget <= 0 {
+		return ""
 	}
-	runes := []rune(text)
-	for end := len(runes); end > 1; end-- {
-		candidate := string(runes[:end]) + "…"
-		if len(utf16.Encode([]rune(quietMAXLinks(candidate)))) <= budget {
-			return candidate
+	prefix, units := text, 0
+	for i, r := range text {
+		units += utf16.RuneLen(r)
+		if units > budget {
+			prefix = text[:i]
+			break
 		}
 	}
-	return "…"
+	if len(prefix) == len(text) && len(utf16.Encode([]rune(quietMAXLinks(text)))) <= budget {
+		return text
+	}
+	// Host-name escaping can add UTF-16 units. Search only the prefix that
+	// fits before escaping, and keep only candidates whose rendered form fits.
+	runes := []rune(prefix)
+	best := "…"
+	for low, high := 1, len(runes); low <= high; {
+		mid := low + (high-low)/2
+		candidate := string(runes[:mid]) + "…"
+		if len(utf16.Encode([]rune(quietMAXLinks(candidate)))) <= budget {
+			best = candidate
+			low = mid + 1
+		} else {
+			high = mid - 1
+		}
+	}
+	return best
 }
 
-func (a *maxAdapter) showStepDetails(ctx context.Context, client *messenger.Client, update maxUpdate, callbackID, toolCallID, pageToken string) error {
-	var step messenger.Step
-	if err := client.KVGet(ctx, "max-step:"+toolCallID, &step); err != nil {
-		return err
-	}
+func (a *maxAdapter) showStepDetails(ctx context.Context, client *messenger.Client, update maxUpdate, toolCallID, pageToken string) error {
 	mid := update.MessageID
 	if mid == "" {
 		var message maxMessage
@@ -126,7 +216,22 @@ func (a *maxAdapter) showStepDetails(ctx context.Context, client *messenger.Clie
 		}
 	}
 	if mid == "" {
-		return fmt.Errorf("step details have no message id")
+		return errMalformedUpdate
+	}
+	var saved []maxSavedStep
+	if err := client.KVGet(ctx, maxStepDetailsKey, &saved); err != nil {
+		return err
+	}
+	hash := sha256.Sum256([]byte(mid))
+	var step messenger.Step
+	for _, current := range saved {
+		if current.MessageHash == hash {
+			step = current.Step
+			break
+		}
+	}
+	if step.ToolCallID == "" || step.ToolCallID != toolCallID {
+		return errMalformedUpdate
 	}
 	if pageToken == "card" {
 		body := map[string]any{
@@ -135,11 +240,11 @@ func (a *maxAdapter) showStepDetails(ctx context.Context, client *messenger.Clie
 				"buttons": []any{[]map[string]string{{"type": "callback", "text": "Подробности", "payload": "step:" + toolCallID + ":0"}}},
 			}}},
 		}
-		return client.JSON(ctx, "PUT", a.base+"/messages?message_id="+url.QueryEscape(mid)+"&disable_link_preview=true", maxAuth(), body, nil)
+		return wire.JSON(ctx, client, "PUT", a.base+"/messages?message_id="+url.QueryEscape(mid)+"&disable_link_preview=true", maxAuth(), body, nil)
 	}
 	page, err := strconv.Atoi(pageToken)
 	if err != nil || page < 0 {
-		return fmt.Errorf("invalid details page")
+		return errMalformedUpdate
 	}
 	pages := maxStepPages(step.Text)
 	if len(pages) == 0 {
@@ -164,13 +269,7 @@ func (a *maxAdapter) showStepDetails(ctx context.Context, client *messenger.Clie
 		"text":        fmt.Sprintf("⚙️ %s\n\n%s\n\nСтраница %d/%d", step.Title, pages[page], page+1, len(pages)),
 		"attachments": []any{map[string]any{"type": "inline_keyboard", "payload": map[string]any{"buttons": rows}}},
 	}
-	if err := client.JSON(ctx, "PUT", a.base+"/messages?message_id="+url.QueryEscape(mid)+"&disable_link_preview=true", maxAuth(), body, nil); err != nil {
-		return err
-	}
-	if callbackID != "" {
-		return client.JSON(ctx, "POST", a.base+"/answers?callback_id="+url.QueryEscape(callbackID), maxAuth(), map[string]string{"notification": ""}, nil)
-	}
-	return nil
+	return wire.JSON(ctx, client, "PUT", a.base+"/messages?message_id="+url.QueryEscape(mid)+"&disable_link_preview=true", maxAuth(), body, nil)
 }
 
 func maxStepPages(text string) []string {

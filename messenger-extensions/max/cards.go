@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/EvilFreelancer/coddy-agent/sdk/messenger"
+	"github.com/coddy-project/coddy-extentions/messenger-extensions/internal/wire"
 )
 
 const maxPendingCardsKey = "max-card-pending"
@@ -36,10 +37,11 @@ func (a *maxAdapter) settleCardOnce(ctx context.Context, client *messenger.Clien
 		return err
 	}
 	query := url.Values{"message_id": {mid}, "disable_link_preview": {"true"}}
-	if err := client.JSON(ctx, "PUT", a.base+"/messages?"+query.Encode(), maxAuth(), map[string]any{
+	if err := wire.JSON(ctx, client, "PUT", a.base+"/messages?"+query.Encode(), maxAuth(), map[string]any{
 		"text": note, "attachments": []any{},
-	}, nil); err != nil {
-		return err
+	}, nil); err != nil && !permanentUpdateError(err) {
+		// The edit is queued independently of the already accepted answer.
+		return nil
 	}
 	return finishCard(ctx, client, askID)
 }
@@ -58,9 +60,10 @@ func (a *maxAdapter) retryCards(ctx context.Context, client *messenger.Client) e
 	if err := client.KVGet(ctx, maxPendingCardsKey, &pending); err != nil {
 		return err
 	}
-	for _, askID := range append([]string(nil), pending...) {
-		// A failed edit keeps every value and is tried on the next polling pass.
-		_ = a.settleCardOnce(ctx, client, askID)
+	for _, askID := range pending {
+		if err := a.settleCardOnce(ctx, client, askID); err != nil {
+			return err
+		}
 	}
 	return nil
 }

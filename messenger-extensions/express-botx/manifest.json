@@ -5,7 +5,7 @@
   "version": "0.1.0",
   "description": "eXpress channel through the lavr/express-botx HTTP service",
   "backend": {"type": "wazero", "entry": "backend.wasm", "abi": 1, "secret_env": ["EXPRESS_BOTX_API_KEY"]},
-  "permissions": ["channels.serve", "channels.deliver", "net.fetch", "blobs", "kv"],
+  "permissions": ["channels.serve", "channels.deliver", "net.fetch", "blobs"],
   "contributes": {
     "channels": [{
       "id": "main",

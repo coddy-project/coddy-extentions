@@ -6,27 +6,27 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/EvilFreelancer/coddy-agent/sdk/messenger"
+	"github.com/coddy-project/coddy-extentions/messenger-extensions/internal/wire"
 )
 
-type expressAdapter struct {
-	botID string
-	base  string
-	token string
-}
+const (
+	expressTokenKey          = "express-token"
+	expressWebhookLimit      = 2 << 20
+	expressAttachmentWarning = "[Attachment could not be downloaded.]"
+)
 
-func (a *expressAdapter) init(client *messenger.Client) {
-	if a.base == "" {
-		a.base = strings.TrimRight(client.Setting("base_url"), "/")
-		a.botID = client.Setting("bot_id")
-		_ = client.KVGet(context.Background(), "express-token", &a.token)
-	}
-}
+// BotX requires a data URI. The host's streaming JSON marker cannot add a
+// prefix, so keep the inline base64 body below the host's 4 MiB JSON limit.
+const expressFileLimit = 2 << 20
+
+type expressAdapter struct{}
 
 func (a *expressAdapter) Serve(ctx context.Context, client *messenger.Client) error {
-	a.init(client)
 	for {
 		cancelled, err := client.Sleep(ctx, 30000)
 		if err != nil || cancelled {
@@ -70,7 +70,7 @@ func (a *expressAdapter) Webhook(ctx context.Context, client *messenger.Client, 
 	var body []byte
 	var err error
 	if request.BodyHandle != "" {
-		body, err = client.ReadBlob(ctx, request.BodyHandle, 0)
+		body, err = client.ReadBlob(ctx, request.BodyHandle, expressWebhookLimit)
 	} else {
 		body, err = base64.StdEncoding.DecodeString(request.Base64)
 	}
@@ -95,23 +95,42 @@ func (a *expressAdapter) Webhook(ctx context.Context, client *messenger.Client, 
 		Peer: peer, Async: true,
 		Message: messenger.IncomingMessage{Key: callback.SyncID, Text: callback.Body},
 	}
+	failed := false
 	for _, attachment := range callback.Attachments {
 		if downloaded, err := a.download(ctx, client, attachment.Type, attachment.FileName, attachment.Data, attachment.URL, attachment.MIME); err == nil {
 			delivery.Message.Attachments = append(delivery.Message.Attachments, downloaded)
+		} else {
+			failed = true
 		}
 	}
+	if failed {
+		delivery.Message.Text = expressWarnAttachment(delivery.Message.Text)
+	}
 	if callback.ReplyTo != nil {
+		failed = false
 		delivery.Message.ReplyTo = &messenger.MessageRef{Text: callback.ReplyTo.Body}
 		for _, attachment := range callback.ReplyTo.Attachments {
 			if downloaded, err := a.download(ctx, client, attachment.Type, attachment.FileName, attachment.Data, attachment.URL, attachment.MIME); err == nil {
 				delivery.Message.ReplyTo.Attachments = append(delivery.Message.ReplyTo.Attachments, downloaded)
+			} else {
+				failed = true
 			}
+		}
+		if failed {
+			delivery.Message.ReplyTo.Text = expressWarnAttachment(delivery.Message.ReplyTo.Text)
 		}
 	}
 	if _, err := client.Deliver(ctx, delivery); err != nil {
 		return messenger.WebhookResponse{}, err
 	}
 	return messenger.WebhookResponse{Data: json.RawMessage(`{"status":"ok"}`)}, nil
+}
+
+func expressWarnAttachment(text string) string {
+	if text == "" {
+		return expressAttachmentWarning
+	}
+	return text + "\n\n" + expressAttachmentWarning
 }
 
 func (a *expressAdapter) download(ctx context.Context, client *messenger.Client, kind, name, data, address, mime string) (messenger.Attachment, error) {
@@ -128,66 +147,106 @@ func (a *expressAdapter) download(ctx context.Context, client *messenger.Client,
 			return messenger.Attachment{}, err
 		}
 		handle, err := client.CreateBlob(ctx, name, mime, decoded)
+		if err == nil && handle == "" {
+			err = errors.New("attachment blob has no handle")
+		}
 		return messenger.Attachment{Kind: kind, Name: name, MIME: mime, Handle: handle, Size: int64(len(decoded))}, err
 	}
-	if address == "" {
-		return messenger.Attachment{}, errors.New("attachment has no body or URL")
+	if !expressMediaURL(client, address) {
+		return messenger.Attachment{}, errors.New("untrusted attachment URL")
 	}
 	response, err := client.Fetch(ctx, messenger.FetchRequest{URL: address, ResponseBody: "handle", TimeoutMS: 120000})
-	if err != nil || response.Status != 200 {
-		client.ReleaseBlob(ctx, response.Handle)
-		return messenger.Attachment{}, fmt.Errorf("attachment download failed")
+	if err != nil || response.Status != http.StatusOK || response.Handle == "" {
+		if response.Handle != "" {
+			client.ReleaseBlob(ctx, response.Handle)
+		}
+		return messenger.Attachment{}, errors.New("attachment download failed")
 	}
 	return messenger.Attachment{Kind: kind, Name: name, MIME: mime, Handle: response.Handle, Size: response.Size}, nil
 }
 
-func (a *expressAdapter) auth(ctx context.Context, client *messenger.Client) (map[string]string, error) {
-	if a.token == "" {
-		signature, err := client.HMAC(ctx, "EXPRESS_SECRET_KEY", []byte(a.botID), "hex_upper")
+func expressMediaURL(client *messenger.Client, address string) bool {
+	hosts := client.Setting("trusted_media_hosts")
+	if strings.TrimSpace(hosts) == "" {
+		platform, err := url.Parse(client.Setting("base_url"))
 		if err != nil {
-			return nil, err
+			return false
 		}
-		var response struct {
-			Status string `json:"status"`
-			Result string `json:"result"`
-		}
-		address := fmt.Sprintf("%s/api/v2/botx/bots/%s/token?signature=%s", a.base, a.botID, signature)
-		if err := client.JSON(ctx, "GET", address, nil, nil, &response); err != nil {
-			return nil, err
-		}
-		if response.Status != "ok" || response.Result == "" {
-			return nil, errors.New("BotX token request failed")
-		}
-		a.token = response.Result
-		if err := client.KVPut(ctx, "express-token", a.token); err != nil {
-			return nil, err
-		}
+		hosts = platform.Hostname()
 	}
-	return map[string]string{"Authorization": "Bearer " + a.token}, nil
+	return wire.TrustedMediaURL(address, hosts)
 }
 
-func (a *expressAdapter) Send(ctx context.Context, client *messenger.Client, request messenger.SendRequest) (messenger.SendResponse, error) {
-	a.init(client)
-	headers, err := a.auth(ctx, client)
+func expressRefreshToken(ctx context.Context, client *messenger.Client, base string) (string, error) {
+	botID := client.Setting("bot_id")
+	signature, err := client.HMAC(ctx, "EXPRESS_SECRET_KEY", []byte(botID), "hex_upper")
 	if err != nil {
-		return messenger.SendResponse{}, err
-	}
-	body := map[string]any{
-		"group_chat_id": expressTarget(request.Peer, request.Conversation),
-		"notification":  map[string]any{"status": "ok", "body": request.Text},
+		return "", err
 	}
 	var response struct {
 		Status string `json:"status"`
-		Result struct {
-			SyncID string `json:"sync_id"`
-		} `json:"result"`
+		Result string `json:"result"`
 	}
-	err = client.JSON(ctx, "POST", a.base+"/api/v4/botx/notifications/direct", headers, body, &response)
-	if err != nil {
-		a.token = ""
+	address := fmt.Sprintf("%s/api/v2/botx/bots/%s/token?signature=%s", base, url.PathEscape(botID), url.QueryEscape(signature))
+	if err := client.JSON(ctx, "GET", address, nil, nil, &response); err != nil {
+		return "", err
+	}
+	if response.Status != "ok" || response.Result == "" {
+		return "", errors.New("BotX token request failed")
+	}
+	return response.Result, client.KVPut(ctx, expressTokenKey, response.Result)
+}
+
+func expressSend(ctx context.Context, client *messenger.Client, body any) (messenger.SendResponse, error) {
+	base := strings.TrimRight(client.Setting("base_url"), "/")
+	address := base + "/api/v4/botx/notifications/direct"
+	var token string
+	if err := client.KVGet(ctx, expressTokenKey, &token); err != nil {
 		return messenger.SendResponse{}, err
 	}
-	return messenger.SendResponse{MessageKey: response.Result.SyncID}, nil
+	for attempt := range 2 {
+		if token == "" {
+			var err error
+			token, err = expressRefreshToken(ctx, client, base)
+			if err != nil {
+				return messenger.SendResponse{}, err
+			}
+		}
+		var response struct {
+			Status string `json:"status"`
+			Result struct {
+				SyncID string `json:"sync_id"`
+			} `json:"result"`
+		}
+		err := wire.JSON(ctx, client, "POST", address, map[string]string{"Authorization": "Bearer " + token}, body, &response)
+		if err != nil {
+			var failure *messenger.Failure
+			if !errors.As(err, &failure) || failure.Code != "http_401" {
+				return messenger.SendResponse{}, err
+			}
+			// There is no KV delete in the messenger SDK. An empty value is a cache miss.
+			if clearErr := client.KVPut(ctx, expressTokenKey, ""); clearErr != nil {
+				return messenger.SendResponse{}, errors.Join(err, clearErr)
+			}
+			if attempt == 1 {
+				return messenger.SendResponse{}, err
+			}
+			token = ""
+			continue
+		}
+		if response.Status != "ok" || response.Result.SyncID == "" {
+			return messenger.SendResponse{}, errors.New("BotX send did not return an accepted notification")
+		}
+		return messenger.SendResponse{MessageKey: response.Result.SyncID}, nil
+	}
+	return messenger.SendResponse{}, errors.New("BotX authorization failed")
+}
+
+func (a *expressAdapter) Send(ctx context.Context, client *messenger.Client, request messenger.SendRequest) (messenger.SendResponse, error) {
+	return expressSend(ctx, client, map[string]any{
+		"group_chat_id": expressTarget(request.Peer, request.Conversation),
+		"notification":  map[string]any{"status": "ok", "body": request.Text},
+	})
 }
 
 func expressTarget(peer messenger.Peer, conversation string) string {
@@ -204,42 +263,21 @@ func expressTarget(peer messenger.Peer, conversation string) string {
 }
 
 func (a *expressAdapter) SendFile(ctx context.Context, client *messenger.Client, request messenger.FileRequest) (messenger.SendResponse, error) {
-	a.init(client)
+	if request.Size > expressFileLimit {
+		return messenger.SendResponse{}, errors.New("BotX file exceeds the 2 MiB data URI limit")
+	}
+	data, err := client.ReadBlob(ctx, request.Handle, expressFileLimit)
+	if err != nil {
+		return messenger.SendResponse{}, err
+	}
 	if request.MIME == "" {
 		request.MIME = "application/octet-stream"
 	}
-	headers, err := a.auth(ctx, client)
-	if err != nil {
-		return messenger.SendResponse{}, err
-	}
-	template, _ := json.Marshal(map[string]any{
+	return expressSend(ctx, client, map[string]any{
 		"group_chat_id": expressTarget(request.Peer, request.Conversation),
-		"file":          map[string]any{"file_name": request.Name, "data": "data:" + request.MIME + ";base64,${BLOB_BASE64}"},
+		"file": map[string]any{
+			"file_name": request.Name,
+			"data":      "data:" + request.MIME + ";base64," + base64.StdEncoding.EncodeToString(data),
+		},
 	})
-	response, err := client.Fetch(ctx, messenger.FetchRequest{
-		URL: a.base + "/api/v4/botx/notifications/direct", Method: "POST", Headers: headers,
-		JSONBlob: &messenger.JSONBlob{Template: string(template), Handle: request.Handle}, TimeoutMS: 120000,
-	})
-	if err != nil {
-		return messenger.SendResponse{}, err
-	}
-	var result struct {
-		Status string `json:"status"`
-		Result struct {
-			SyncID string `json:"sync_id"`
-		} `json:"result"`
-	}
-	if response.Base64 != "" {
-		data, err := base64.StdEncoding.DecodeString(response.Base64)
-		if err != nil {
-			return messenger.SendResponse{}, err
-		}
-		if err := json.Unmarshal(data, &result); err != nil {
-			return messenger.SendResponse{}, err
-		}
-	}
-	if response.Status < 200 || response.Status >= 300 || result.Status != "ok" {
-		return messenger.SendResponse{}, fmt.Errorf("BotX file send returned HTTP %d", response.Status)
-	}
-	return messenger.SendResponse{MessageKey: result.Result.SyncID}, nil
 }

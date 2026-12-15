@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/EvilFreelancer/coddy-agent/sdk/messenger"
+	"github.com/coddy-project/coddy-extentions/messenger-extensions/internal/wire"
 )
 
 type vkTeamsAdapter struct{ lastEventID int64 }
@@ -36,9 +37,15 @@ func (a *vkTeamsAdapter) Serve(ctx context.Context, client *messenger.Client) er
 		}
 		address := fmt.Sprintf("%s/events/get?lastEventId=%d&pollTime=25&token=${VK_TEAMS_TOKEN}", a.base(client), a.lastEventID)
 		err := client.JSON(ctx, "GET", address, nil, nil, &response)
+		if err == nil && !response.OK {
+			err = errors.New("VK Teams poll returned ok=false")
+		}
 		if err != nil {
 			cancelled, sleepErr := client.Sleep(ctx, 1000)
 			if sleepErr != nil || cancelled {
+				if cancelled && sleepErr == nil {
+					sleepErr = context.Canceled
+				}
 				return errors.Join(err, sleepErr)
 			}
 			continue
@@ -93,14 +100,18 @@ func (a *vkTeamsAdapter) deliver(ctx context.Context, client *messenger.Client, 
 	for _, part := range message.Parts {
 		switch part.Type {
 		case "image", "file", "voice", "video":
-			kind := part.Type
-			if kind == "image" {
-				kind = "image"
+			attachment, err := a.download(ctx, client, part.Payload, part.Type)
+			if errors.Is(err, wire.ErrUnavailable) {
+				delivery.Message.Text += "\n[Attachment unavailable]"
+				continue
 			}
-			attachment, err := a.download(ctx, client, part.Payload, kind)
-			if err == nil {
-				delivery.Message.Attachments = append(delivery.Message.Attachments, attachment)
+			if err != nil {
+				for _, previous := range delivery.Message.Attachments {
+					client.ReleaseBlob(ctx, previous.Handle)
+				}
+				return fmt.Errorf("download VK attachment: %w", err)
 			}
+			delivery.Message.Attachments = append(delivery.Message.Attachments, attachment)
 		case "reply", "forward":
 			delivery.Message.ReplyTo = &messenger.MessageRef{Key: part.Payload.FileID, Text: part.Payload.Caption}
 		}
@@ -114,13 +125,16 @@ func (a *vkTeamsAdapter) download(ctx context.Context, client *messenger.Client,
 	if address == "" {
 		address = a.base(client) + "/files/download?fileId=" + url.QueryEscape(file.FileID) + "&token=${VK_TEAMS_TOKEN}"
 	}
+	if file.URL != "" && !wire.TrustedMediaURL(address, "api.myteam.mail.ru,"+client.Setting("trusted_media_hosts")) {
+		return messenger.Attachment{}, wire.ErrUnavailable
+	}
 	response, err := client.Fetch(ctx, messenger.FetchRequest{URL: address, ResponseBody: "handle", TimeoutMS: 120000})
 	if err != nil {
 		return messenger.Attachment{}, err
 	}
 	if response.Status != 200 {
 		client.ReleaseBlob(ctx, response.Handle)
-		return messenger.Attachment{}, fmt.Errorf("file download returned HTTP %d", response.Status)
+		return messenger.Attachment{}, wire.DownloadError(response.Status)
 	}
 	name := file.FileName
 	if name == "" {
@@ -147,31 +161,39 @@ func vkTarget(peer messenger.Peer, conversation string) string {
 }
 
 func (a *vkTeamsAdapter) Send(ctx context.Context, client *messenger.Client, request messenger.SendRequest) (messenger.SendResponse, error) {
-	params := url.Values{"chatId": {vkTarget(request.Peer, request.Conversation)}, "text": {request.Text}, "request-id": {request.Key}, "token": {"${VK_TEAMS_TOKEN}"}}
+	params := url.Values{"chatId": {vkTarget(request.Peer, request.Conversation)}, "text": {request.Text}, "request-id": {request.Key}}
 	if request.ReplyTo != "" {
 		params.Set("replyMsgId", request.ReplyTo)
 	}
 	var response struct {
+		OK    *bool  `json:"ok"`
 		MsgID string `json:"msgId"`
 	}
-	address := a.base(client) + "/messages/sendText?" + params.Encode()
+	address := a.base(client) + "/messages/sendText?" + params.Encode() + "&token=${VK_TEAMS_TOKEN}"
 	err := client.JSON(ctx, "POST", address, nil, nil, &response)
-	return messenger.SendResponse{MessageKey: response.MsgID}, err
+	if err != nil {
+		return messenger.SendResponse{}, err
+	}
+	if (response.OK != nil && !*response.OK) || response.MsgID == "" || response.MsgID == "0" {
+		return messenger.SendResponse{}, errors.New("VK Teams send failed or returned no message ID")
+	}
+	return messenger.SendResponse{MessageKey: response.MsgID}, nil
 }
 
 func (a *vkTeamsAdapter) SendFile(ctx context.Context, client *messenger.Client, request messenger.FileRequest) (messenger.SendResponse, error) {
-	params := url.Values{"chatId": {vkTarget(request.Peer, request.Conversation)}, "caption": {request.Caption}, "token": {"${VK_TEAMS_TOKEN}"}}
+	params := url.Values{"chatId": {vkTarget(request.Peer, request.Conversation)}, "caption": {request.Caption}}
 	if request.ReplyTo != "" {
 		params.Set("replyMsgId", request.ReplyTo)
 	}
 	parts := []messenger.FetchPart{{Name: "file", Handle: request.Handle, Filename: request.Name, MIME: request.MIME}}
 	response, err := client.Fetch(ctx, messenger.FetchRequest{
-		URL: a.base(client) + "/messages/sendFile?" + params.Encode(), Method: "POST", Multipart: parts, TimeoutMS: 120000,
+		URL: a.base(client) + "/messages/sendFile?" + params.Encode() + "&token=${VK_TEAMS_TOKEN}", Method: "POST", Multipart: parts, TimeoutMS: 120000,
 	})
 	if err != nil {
 		return messenger.SendResponse{}, err
 	}
 	var result struct {
+		OK    *bool  `json:"ok"`
 		MsgID string `json:"msgId"`
 	}
 	if response.Base64 != "" {
@@ -186,6 +208,9 @@ func (a *vkTeamsAdapter) SendFile(ctx context.Context, client *messenger.Client,
 	if response.Status < 200 || response.Status >= 300 {
 		return messenger.SendResponse{}, fmt.Errorf("sendFile returned HTTP %d", response.Status)
 	}
+	if (result.OK != nil && !*result.OK) || result.MsgID == "" || result.MsgID == "0" {
+		return messenger.SendResponse{}, errors.New("VK Teams sendFile failed or returned no message ID")
+	}
 	return messenger.SendResponse{MessageKey: result.MsgID}, nil
 }
 
@@ -193,6 +218,6 @@ func (a *vkTeamsAdapter) Typing(ctx context.Context, client *messenger.Client, c
 	if !active {
 		return nil
 	}
-	params := url.Values{"chatId": {strings.TrimPrefix(strings.TrimPrefix(conversation, "chat:"), "user:")}, "actions": {"typing"}, "token": {"${VK_TEAMS_TOKEN}"}}
-	return client.JSON(ctx, "GET", a.base(client)+"/chats/sendActions?"+params.Encode(), nil, nil, nil)
+	params := url.Values{"chatId": {strings.TrimPrefix(strings.TrimPrefix(conversation, "chat:"), "user:")}, "actions": {"typing"}}
+	return client.JSON(ctx, "GET", a.base(client)+"/chats/sendActions?"+params.Encode()+"&token=${VK_TEAMS_TOKEN}", nil, nil, nil)
 }

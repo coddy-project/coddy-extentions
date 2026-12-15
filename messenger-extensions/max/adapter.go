@@ -12,6 +12,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/EvilFreelancer/coddy-agent/sdk/messenger"
+	"github.com/coddy-project/coddy-extentions/messenger-extensions/internal/wire"
 )
 
 type maxAdapter struct {
@@ -140,8 +141,8 @@ func (a *maxAdapter) Serve(ctx context.Context, client *messenger.Client) error 
 			query.Set("marker", strconv.FormatInt(a.marker, 10))
 		}
 		var page struct {
-			Updates []maxUpdate `json:"updates"`
-			Marker  int64       `json:"marker"`
+			Updates []json.RawMessage `json:"updates"`
+			Marker  int64             `json:"marker"`
 		}
 		err := client.JSON(ctx, "GET", a.base+"/updates?"+query.Encode(), maxAuth(), nil, &page)
 		if err != nil {
@@ -152,13 +153,15 @@ func (a *maxAdapter) Serve(ctx context.Context, client *messenger.Client) error 
 			continue
 		}
 		for _, update := range page.Updates {
-			if err := queueUpdate(ctx, client, update); err != nil {
+			// Store the same compact bytes that are used to complete the record.
+			raw, err := json.Marshal(update)
+			if err != nil {
 				return err
 			}
-			if err := a.handleUpdate(ctx, client, update); err != nil {
+			if err := queueUpdate(ctx, client, raw); err != nil {
 				return err
 			}
-			if err := completeUpdate(ctx, client, update); err != nil {
+			if err := a.processUpdate(ctx, client, raw); err != nil {
 				return err
 			}
 		}
@@ -182,8 +185,8 @@ func (a *maxAdapter) handleUpdate(ctx context.Context, client *messenger.Client,
 		return nil
 	}
 	var message maxMessage
-	if err := json.Unmarshal(update.Message, &message); err != nil {
-		return err
+	if json.Unmarshal(update.Message, &message) != nil {
+		return errMalformedUpdate
 	}
 	if message.Sender.IsBot {
 		return nil
@@ -191,6 +194,9 @@ func (a *maxAdapter) handleUpdate(ctx context.Context, client *messenger.Client,
 	peer := a.peer(message.Sender, message.Recipient.ChatID, message.Recipient.ChatType)
 	if update.User != nil && update.User.UserID != 0 {
 		peer = a.peer(*update.User, message.Recipient.ChatID, message.Recipient.ChatType)
+	}
+	if peer.UserID == "0" || peer.IsGroup && peer.ChatID == "0" {
+		return errMalformedUpdate
 	}
 	key := message.Body.Mid
 	if key == "" {
@@ -205,8 +211,8 @@ func (a *maxAdapter) handleUpdate(ctx context.Context, client *messenger.Client,
 		}
 		return a.command(ctx, client, peer, key, name, arguments)
 	}
-	if a.answerCustom(ctx, client, peer, message.Body.Text) {
-		return nil
+	if handled, err := a.answerCustom(ctx, client, peer, message.Body.Text); handled || err != nil {
+		return err
 	}
 	delivery := messenger.Delivery{Peer: peer, Async: true, Message: messenger.IncomingMessage{Key: key, Text: message.Body.Text}}
 	delivery.Message.Attachments = a.downloadAll(ctx, client, message.Body.Attachments, &delivery.Message.Text)
@@ -238,46 +244,53 @@ func (a *maxAdapter) handleCallback(ctx context.Context, client *messenger.Clien
 		Payload    string  `json:"payload"`
 		User       maxUser `json:"user"`
 	}
-	if err := json.Unmarshal(update.Callback, &callback); err != nil {
-		return err
+	if json.Unmarshal(update.Callback, &callback) != nil {
+		return errMalformedUpdate
+	}
+	if callback.CallbackID == "" {
+		return errMalformedUpdate
 	}
 	var message maxMessage
-	_ = json.Unmarshal(update.Message, &message)
+	if len(update.Message) != 0 && json.Unmarshal(update.Message, &message) != nil {
+		return a.ackCallback(ctx, client, callback.CallbackID)
+	}
 	peer := a.peer(callback.User, message.Recipient.ChatID, message.Recipient.ChatType)
 	if peer.UserID == "0" && update.User != nil {
 		peer = a.peer(*update.User, message.Recipient.ChatID, message.Recipient.ChatType)
 	}
-	action, rest, ok := strings.Cut(callback.Payload, ":")
-	if ok && action == "command" {
-		name, choice, ok := strings.Cut(rest, ":")
-		if ok && name != "" {
-			return a.command(ctx, client, peer, callback.CallbackID, name, choice)
+	if peer.UserID != "0" && (!peer.IsGroup || peer.ChatID != "0") {
+		if err := a.applyCallback(ctx, client, update, peer, callback.CallbackID, callback.Payload); err != nil && !permanentUpdateError(err) {
+			return err
 		}
 	}
-	if ok && action == "step" {
-		toolCallID, page, ok := strings.Cut(rest, ":")
-		if ok && toolCallID != "" {
-			return a.showStepDetails(ctx, client, update, callback.CallbackID, toolCallID, page)
-		}
-	}
-	if ok && action == "ask" {
-		askID, choice, ok := strings.Cut(rest, ":")
-		if ok && askID != "" {
-			if choice == "custom" {
-				if err := client.KVPut(ctx, maxCustomKey(peer), askID); err != nil {
-					return err
-				}
-			} else if err := client.Answer(ctx, messenger.AskAnswer{AskID: askID, Choice: choice, Peer: peer}); err != nil {
-				return err
-			} else if err := a.settleCard(ctx, client, askID, a.answeredNote(ctx, client, askID, choice)); err != nil {
-				return err
-			}
-		}
-	}
-	if callback.CallbackID == "" {
+	return a.ackCallback(ctx, client, callback.CallbackID)
+}
+
+func (a *maxAdapter) ackCallback(ctx context.Context, client *messenger.Client, callbackID string) error {
+	return wire.JSON(ctx, client, "POST", a.base+"/answers?callback_id="+url.QueryEscape(callbackID), maxAuth(), map[string]string{"notification": ""}, nil)
+}
+
+func (a *maxAdapter) applyCallback(ctx context.Context, client *messenger.Client, update maxUpdate, peer messenger.Peer, callbackID, payload string) error {
+	action, rest, _ := strings.Cut(payload, ":")
+	id, value, ok := strings.Cut(rest, ":")
+	if !ok || id == "" {
 		return nil
 	}
-	return client.JSON(ctx, "POST", a.base+"/answers?callback_id="+url.QueryEscape(callback.CallbackID), maxAuth(), map[string]string{"notification": ""}, nil)
+	switch action {
+	case "command":
+		return a.command(ctx, client, peer, callbackID, id, value)
+	case "step":
+		return a.showStepDetails(ctx, client, update, id, value)
+	case "ask":
+		if value == "custom" {
+			return client.KVPut(ctx, maxCustomKey(peer), id)
+		}
+		if err := client.Answer(ctx, messenger.AskAnswer{AskID: id, Choice: value, Peer: peer}); err != nil {
+			return err
+		}
+		return a.settleCard(ctx, client, id, a.answeredNote(ctx, client, id, value))
+	}
+	return nil
 }
 
 func maxCommand(text string) (string, string, bool) {
@@ -338,19 +351,25 @@ func maxCustomKey(peer messenger.Peer) string {
 	return "max-custom:" + conversation + ":" + peer.UserID
 }
 
-func (a *maxAdapter) answerCustom(ctx context.Context, client *messenger.Client, peer messenger.Peer, text string) bool {
+func (a *maxAdapter) answerCustom(ctx context.Context, client *messenger.Client, peer messenger.Peer, text string) (bool, error) {
 	key := maxCustomKey(peer)
 	var askID string
 	if err := client.KVGet(ctx, key, &askID); err != nil || askID == "" {
-		return false
+		return false, err
 	}
-	if err := client.KVPut(ctx, key, ""); err != nil {
-		return false
+	if err := client.Answer(ctx, messenger.AskAnswer{AskID: askID, Text: text, Peer: peer}); err != nil {
+		var failure *messenger.Failure
+		if errors.As(err, &failure) && !failure.Transient && failure.Code == "permission_denied" {
+			// This peer can never answer this card. Consume this message, but
+			// don't capture future prompts for a card the peer cannot answer.
+			return true, client.KVPut(ctx, key, "")
+		}
+		return true, err
 	}
-	if client.Answer(ctx, messenger.AskAnswer{AskID: askID, Text: text, Peer: peer}) != nil {
-		return false
+	if err := a.settleCard(ctx, client, askID, a.answeredNote(ctx, client, askID, "")); err != nil {
+		return true, err
 	}
-	return a.settleCard(ctx, client, askID, a.answeredNote(ctx, client, askID, "")) == nil
+	return true, client.KVPut(ctx, key, "")
 }
 
 func (a *maxAdapter) Send(ctx context.Context, client *messenger.Client, request messenger.SendRequest) (messenger.SendResponse, error) {
@@ -373,7 +392,7 @@ func (a *maxAdapter) sendMessage(ctx context.Context, client *messenger.Client, 
 			} `json:"body"`
 		} `json:"message"`
 	}
-	err := client.JSON(ctx, "POST", a.base+"/messages?"+query.Encode(), maxAuth(), body, &response)
+	err := wire.JSON(ctx, client, "POST", a.base+"/messages?"+query.Encode(), maxAuth(), body, &response)
 	return messenger.SendResponse{MessageKey: response.Message.Body.Mid}, err
 }
 
@@ -408,7 +427,7 @@ func (a *maxAdapter) Edit(ctx context.Context, client *messenger.Client, request
 	if format != "" {
 		body["format"] = format
 	}
-	return client.JSON(ctx, "PUT", a.base+"/messages?"+query.Encode(), maxAuth(), body, nil)
+	return wire.JSON(ctx, client, "PUT", a.base+"/messages?"+query.Encode(), maxAuth(), body, nil)
 }
 
 func (a *maxAdapter) Typing(ctx context.Context, client *messenger.Client, conversation string, active bool) error {
@@ -417,7 +436,7 @@ func (a *maxAdapter) Typing(ctx context.Context, client *messenger.Client, conve
 	}
 	a.init(client)
 	chatID := strings.TrimPrefix(conversation, "chat:")
-	return client.JSON(ctx, "POST", a.base+"/chats/"+url.PathEscape(chatID)+"/actions", maxAuth(), map[string]string{"action": "typing_on"}, nil)
+	return wire.JSON(ctx, client, "POST", a.base+"/chats/"+url.PathEscape(chatID)+"/actions", maxAuth(), map[string]string{"action": "typing_on"}, nil)
 }
 
 func (a *maxAdapter) Ask(ctx context.Context, client *messenger.Client, request messenger.AskRequest) error {

@@ -58,6 +58,9 @@ func (a *maxAdapter) download(ctx context.Context, client *messenger.Client, att
 	if address == "" {
 		return messenger.Attachment{}, errors.New("платформа не дала ссылку")
 	}
+	if strings.Contains(address, "${") {
+		return messenger.Attachment{}, errors.New("MAX media URL contains a template expression")
+	}
 	response, err := client.Fetch(ctx, messenger.FetchRequest{URL: address, ResponseBody: "handle", TimeoutMS: 120000})
 	if err != nil {
 		return messenger.Attachment{}, err
@@ -99,8 +102,8 @@ func (a *maxAdapter) SendFile(ctx context.Context, client *messenger.Client, req
 		if err := client.JSON(ctx, "POST", a.base+"/uploads?type=file", maxAuth(), nil, &slot); err != nil {
 			return messenger.SendResponse{}, err
 		}
-		if slot.URL == "" {
-			return messenger.SendResponse{}, errors.New("MAX upload returned no address")
+		if slot.URL == "" || strings.Contains(slot.URL, "${") {
+			return messenger.SendResponse{}, errors.New("MAX upload returned an invalid address")
 		}
 		token = slot.Token
 		if token == "" {
@@ -152,13 +155,18 @@ func (a *maxAdapter) SendFile(ctx context.Context, client *messenger.Client, req
 	response, err := a.sendMessage(ctx, client, request.Peer, request.Conversation, body)
 	if err != nil {
 		var failure *messenger.Failure
-		if strings.Contains(err.Error(), "attachment.not.ready") {
-			return messenger.SendResponse{}, &messenger.Failure{Code: "attachment.not.ready", Message: err.Error(), Transient: true, Replayable: true, RetryAfterMS: 3000}
-		}
-		if errors.As(err, &failure) && failure.Transient {
-			copy := *failure
-			copy.Replayable = true
-			return messenger.SendResponse{}, &copy
+		if errors.As(err, &failure) {
+			var problem struct {
+				Code string `json:"code"`
+			}
+			if failure.Code == "http_400" && json.Unmarshal([]byte(failure.Message), &problem) == nil && problem.Code == "attachment.not.ready" {
+				return messenger.SendResponse{}, &messenger.Failure{Code: problem.Code, Message: failure.Message, Transient: true, Replayable: true, RetryAfterMS: 3000}
+			}
+			if failure.Replayable {
+				copy := *failure
+				copy.Replayable = false
+				return messenger.SendResponse{}, &copy
+			}
 		}
 		return messenger.SendResponse{}, err
 	}

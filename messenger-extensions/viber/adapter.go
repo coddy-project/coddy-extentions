@@ -5,9 +5,17 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"strings"
 
 	"github.com/EvilFreelancer/coddy-agent/sdk/messenger"
+	"github.com/coddy-project/coddy-extentions/messenger-extensions/internal/wire"
+)
+
+const (
+	viberPlatformHost      = "chatapi.viber.com"
+	viberWebhookLimit      = 2 << 20
+	viberAttachmentWarning = "[Attachment could not be downloaded.]"
 )
 
 type viberAdapter struct{}
@@ -49,7 +57,7 @@ func (a *viberAdapter) Webhook(ctx context.Context, client *messenger.Client, re
 	var body []byte
 	var err error
 	if request.BodyHandle != "" {
-		body, err = client.ReadBlob(ctx, request.BodyHandle, 0)
+		body, err = client.ReadBlob(ctx, request.BodyHandle, viberWebhookLimit)
 	} else {
 		body, err = base64.StdEncoding.DecodeString(request.Base64)
 	}
@@ -76,11 +84,12 @@ func (a *viberAdapter) Webhook(ctx context.Context, client *messenger.Client, re
 	}
 	delivery := messenger.Delivery{
 		Peer: peer, Async: true,
-		Message: messenger.IncomingMessage{Key: fmt.Sprint(callback.Token), Text: callback.Message.Text},
+		Message: messenger.IncomingMessage{Key: fmt.Sprint(callback.Token)},
 	}
-	delivery.Message.Attachments = a.download(ctx, client, callback.Message)
+	delivery.Message.Text, delivery.Message.Attachments = a.messageContent(ctx, client, callback.Message)
 	if callback.Message.ReplyTo != nil {
-		delivery.Message.ReplyTo = &messenger.MessageRef{Text: callback.Message.ReplyTo.Text, Attachments: a.download(ctx, client, *callback.Message.ReplyTo)}
+		text, attachments := a.messageContent(ctx, client, *callback.Message.ReplyTo)
+		delivery.Message.ReplyTo = &messenger.MessageRef{Text: text, Attachments: attachments}
 	}
 	if _, err := client.Deliver(ctx, delivery); err != nil {
 		return messenger.WebhookResponse{}, err
@@ -88,13 +97,35 @@ func (a *viberAdapter) Webhook(ctx context.Context, client *messenger.Client, re
 	return messenger.WebhookResponse{Data: json.RawMessage(`{"status":0}`)}, nil
 }
 
+func (a *viberAdapter) messageContent(ctx context.Context, client *messenger.Client, message viberMessage) (string, []messenger.Attachment) {
+	switch message.Type {
+	case "text", "url":
+		return message.Text, nil
+	case "picture", "video", "file", "sticker":
+	default:
+		if message.Media == "" {
+			return message.Text, nil
+		}
+	}
+	attachments := a.download(ctx, client, message)
+	if len(attachments) != 0 {
+		return message.Text, attachments
+	}
+	if message.Text == "" {
+		return viberAttachmentWarning, nil
+	}
+	return message.Text + "\n\n" + viberAttachmentWarning, nil
+}
+
 func (a *viberAdapter) download(ctx context.Context, client *messenger.Client, message viberMessage) []messenger.Attachment {
-	if message.Media == "" || message.Type == "text" || message.Type == "url" {
+	if !viberMediaURL(client, message.Media) {
 		return nil
 	}
 	response, err := client.Fetch(ctx, messenger.FetchRequest{URL: message.Media, ResponseBody: "handle", TimeoutMS: 120000})
-	if err != nil || response.Status != 200 {
-		client.ReleaseBlob(ctx, response.Handle)
+	if err != nil || response.Status != http.StatusOK || response.Handle == "" {
+		if response.Handle != "" {
+			client.ReleaseBlob(ctx, response.Handle)
+		}
 		return nil
 	}
 	kind := "document"
@@ -115,10 +146,17 @@ func (a *viberAdapter) download(ctx context.Context, client *messenger.Client, m
 	return []messenger.Attachment{{Kind: kind, Name: name, MIME: mime, Handle: response.Handle, Size: response.Size}}
 }
 
+func viberMediaURL(client *messenger.Client, address string) bool {
+	hosts := client.Setting("trusted_media_hosts")
+	if strings.TrimSpace(hosts) == "" {
+		hosts = viberPlatformHost
+	}
+	return wire.TrustedMediaURL(address, hosts)
+}
+
 func (a *viberAdapter) Send(ctx context.Context, client *messenger.Client, request messenger.SendRequest) (messenger.SendResponse, error) {
 	body := map[string]any{"receiver": request.Peer.UserID, "type": "text", "text": request.Text}
-	response, err := a.send(ctx, client, body)
-	return messenger.SendResponse{MessageKey: fmt.Sprint(response.Token)}, err
+	return a.send(ctx, client, body)
 }
 
 func (a *viberAdapter) SendFile(ctx context.Context, client *messenger.Client, request messenger.FileRequest) (messenger.SendResponse, error) {
@@ -137,26 +175,28 @@ func (a *viberAdapter) SendFile(ctx context.Context, client *messenger.Client, r
 		"receiver": request.Peer.UserID, "type": kind, "media": media,
 		"file_name": request.Name, "size": request.Size, "text": request.Caption,
 	}
-	response, err := a.send(ctx, client, body)
-	return messenger.SendResponse{MessageKey: fmt.Sprint(response.Token)}, err
+	return a.send(ctx, client, body)
 }
 
 type viberSendResult struct {
-	Status int   `json:"status"`
+	Status *int  `json:"status"`
 	Token  int64 `json:"message_token"`
 }
 
-func (a *viberAdapter) send(ctx context.Context, client *messenger.Client, body map[string]any) (viberSendResult, error) {
+func (a *viberAdapter) send(ctx context.Context, client *messenger.Client, body map[string]any) (messenger.SendResponse, error) {
 	body["min_api_version"] = 1
 	var response viberSendResult
-	err := client.JSON(ctx, "POST", "https://chatapi.viber.com/pa/send_message", map[string]string{ //nolint:gosec // G101: named secret reference, not a credential value.
+	err := wire.JSON(ctx, client, "POST", "https://"+viberPlatformHost+"/pa/send_message", map[string]string{ //nolint:gosec // G101: named secret reference, not a credential value.
 		"X-Viber-Auth-Token": "${VIBER_AUTH_TOKEN}",
 	}, body, &response)
 	if err != nil {
-		return response, err
+		return messenger.SendResponse{}, err
 	}
-	if response.Status != 0 {
-		return response, fmt.Errorf("viber send returned status %d", response.Status)
+	if response.Status == nil {
+		return messenger.SendResponse{}, fmt.Errorf("viber send response has no status")
 	}
-	return response, nil
+	if *response.Status != 0 {
+		return messenger.SendResponse{}, fmt.Errorf("viber send returned status %d", *response.Status)
+	}
+	return messenger.SendResponse{MessageKey: fmt.Sprint(response.Token)}, nil
 }
