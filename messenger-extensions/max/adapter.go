@@ -286,7 +286,7 @@ func (a *maxAdapter) handleCallback(ctx context.Context, client *messenger.Clien
 	if message.Recipient.ChatID == 0 {
 		message.Recipient.ChatID = update.ChatID
 	}
-	if strings.HasPrefix(callback.Payload, "page:") {
+	if strings.HasPrefix(callback.Payload, "page:") || strings.HasPrefix(callback.Payload, "history:") {
 		// Editing a shared message under direct-message permissions can
 		// expose private titles. Require the original menu and its recipient.
 		if message.Recipient.ChatType == "" || message.Body.Mid == "" ||
@@ -327,6 +327,8 @@ func (a *maxAdapter) applyCallback(ctx context.Context, client *messenger.Client
 			return errMalformedUpdate
 		}
 		return a.command(ctx, client, peer, callbackID, id, value)
+	case "history":
+		return a.historyPage(ctx, client, peer, update.MessageID, callbackID, id, value)
 	case "page":
 		return a.changePage(ctx, client, peer, update.MessageID, callbackID, id, value)
 	case "step":

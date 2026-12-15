@@ -21,6 +21,25 @@ func (a *maxAdapter) command(ctx context.Context, client *messenger.Client, peer
 		_, err = a.sendMessage(ctx, client, peer, "", commandMenu(result, 0, arguments != ""))
 		return err
 	}
+	if name == "resume" && result.SessionID != "" {
+		if peer.IsGroup {
+			// A group must explicitly ask to publish transcript text.
+			body := historyMenu(result.Text, historyButton(result.SessionID, 0, "Показать историю в группе"))
+			_, err = a.sendMessage(ctx, client, peer, "", body)
+			return err
+		}
+		// The switch already succeeded. If the preview fails, still confirm
+		// the new binding without retrying the switch.
+		preview, err := client.Command(ctx, messenger.CommandRequest{Peer: peer, Message: messenger.CommandMessage{Key: key, Name: "history", Arguments: result.SessionID}})
+		if err == nil && preview.History != nil {
+			_, err = a.sendMessage(ctx, client, peer, "", historyCard(client, preview, result.Text))
+			return err
+		}
+	}
+	if result.History != nil {
+		_, err = a.sendMessage(ctx, client, peer, "", historyCard(client, result, ""))
+		return err
+	}
 	if result.Text == "" {
 		return nil
 	}
@@ -44,6 +63,10 @@ func (a *maxAdapter) changePage(ctx context.Context, client *messenger.Client, p
 	}
 	page = min(page, (len(result.Options)-1)/commandPageSize)
 	body := commandMenu(result, page, false)
+	return a.editMenu(ctx, client, mid, body)
+}
+
+func (a *maxAdapter) editMenu(ctx context.Context, client *messenger.Client, mid string, body map[string]any) error {
 	return wire.JSON(ctx, client, "PUT", a.base+"/messages?message_id="+url.QueryEscape(mid)+"&disable_link_preview=true", maxAuth(), body, nil)
 }
 

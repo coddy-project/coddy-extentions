@@ -102,9 +102,12 @@ func testMAXService(t *testing.T, runtime *extensions.Runtime, entry extensions.
 	}
 	const updates = `{"marker":5,"updates":[
 		{"update_type":"bot_started","chat_id":17,"user":{"user_id":99}},
-		{"update_type":"message_created","message":{"sender":{"user_id":42},"recipient":{"chat_type":"dialog","chat_id":987},"body":{"mid":"m1","text":"/help"}}}
+		{"update_type":"message_created","message":{"sender":{"user_id":42},"recipient":{"chat_type":"dialog","chat_id":987},"body":{"mid":"m1","text":"/help"}}},
+		{"update_type":"message_created","message":{"sender":{"user_id":42},"recipient":{"chat_type":"chat","chat_id":7},"body":{"mid":"m2","text":"/resume sess_a"}}},
+		{"update_type":"message_callback","message":{"recipient":{"chat_type":"chat","chat_id":7},"body":{"mid":"card"}},"callback":{"callback_id":"denied","user":{"user_id":99},"payload":"history:sess_a:0"}},
+		{"update_type":"message_callback","message":{"recipient":{"chat_type":"chat","chat_id":7},"body":{"mid":"card"}},"callback":{"callback_id":"allowed","user":{"user_id":42},"payload":"history:sess_a:0"}}
 	]}`
-	var checks, commands, replies, typing int
+	var checks, commands, replies, typing, cards, edits, acks int
 	host := extensions.HostFunc(func(ctx context.Context, req extensions.HostRequest) (json.RawMessage, error) {
 		switch req.Operation {
 		case "channel.admins":
@@ -123,11 +126,29 @@ func testMAXService(t *testing.T, runtime *extensions.Runtime, entry extensions.
 			return json.Marshal(map[string]bool{"admitted": target.Peer.UserID == "42"})
 		case "channel.command":
 			commands++
-			var command struct{ Message struct{ Name string } }
-			if json.Unmarshal(req.Data, &command) != nil || command.Message.Name != "help" {
-				t.Errorf("unexpected command %s", req.Data)
+			var command struct {
+				Message struct{ Name, Arguments string }
+				Peer    struct {
+					ChatID string `json:"chat_id"`
+				}
 			}
-			return json.Marshal(map[string]any{"ok": true, "kind": "answer", "text": channel.Settings["help_text"]})
+			if err := json.Unmarshal(req.Data, &command); err != nil {
+				return nil, err
+			}
+			switch command.Message.Name {
+			case "help":
+				return json.Marshal(map[string]any{"ok": true, "kind": "answer", "text": channel.Settings["help_text"]})
+			case "resume":
+				return json.RawMessage(`{"ok":true,"kind":"answer","text":"Resumed Winter","session_id":"sess_a"}`), nil
+			case "history":
+				if command.Peer.ChatID != "7" || command.Message.Arguments != "sess_a 0" || cards != 1 || acks != 1 {
+					t.Errorf("unexpected history read %s", req.Data)
+				}
+				return json.RawMessage(`{"ok":true,"kind":"answer","session_id":"sess_a","history":{"title":"Winter","total":1,"pages":1,"text":"User: first question"}}`), nil
+			default:
+				t.Errorf("unexpected command %s", req.Data)
+				return nil, nil
+			}
 		case "time.sleep":
 			return json.RawMessage(`{"cancelled":true}`), nil
 		case "net.fetch":
@@ -144,6 +165,12 @@ func testMAXService(t *testing.T, runtime *extensions.Runtime, entry extensions.
 				body = updates
 			case strings.Contains(fetch.URL, "/messages?") && strings.Contains(fetch.URL, "user_id=42") && strings.Contains(fetch.Body, "/context"):
 				replies++
+			case strings.Contains(fetch.URL, "/messages?chat_id=7") && strings.Contains(fetch.Body, "history:sess_a:0") && !strings.Contains(fetch.Body, "first question"):
+				cards++
+			case strings.Contains(fetch.URL, "/messages?message_id=card") && strings.Contains(fetch.Body, "first question"):
+				edits++
+			case strings.Contains(fetch.URL, "/answers?callback_id="):
+				acks++
 			case strings.HasSuffix(fetch.URL, "/chats/987/actions") && strings.Contains(fetch.Body, "typing_on"):
 				typing++
 			default:
@@ -170,7 +197,10 @@ func testMAXService(t *testing.T, runtime *extensions.Runtime, entry extensions.
 	if _, err := runtime.Invoke(t.Context(), entry, "channel.typing", payload, host); err != nil {
 		t.Fatal(err)
 	}
-	if checks != 2 || commands != 1 || replies != 1 || typing != 1 {
+	if cards != 1 || edits != 1 || acks != 2 {
+		t.Fatalf("cards=%d edits=%d acks=%d", cards, edits, acks)
+	}
+	if checks != 5 || commands != 3 || replies != 1 || typing != 1 {
 		t.Fatalf("checks=%d commands=%d replies=%d typing=%d", checks, commands, replies, typing)
 	}
 }
