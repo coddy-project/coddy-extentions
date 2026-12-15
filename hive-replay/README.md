@@ -4,6 +4,16 @@ Replays a conversation's subagent runs as a compact beehive: the orchestrator (t
 
 Open it from the bee button in the chat header or the Extensions menu. Playback, scrubbing, milestone chapters, jump-to-agent, fit/follow camera, zoom and pan are built in; clicking a bee (or "Show transcript") opens that subagent's transcript.
 
+## Screenshots
+
+Early replay in fit mode: larvae before their spawns, live workers around the queen, and the done-counter cell that finished agents fold into.
+
+![Early replay: larvae, live workers, the queen and the done counter](screenshots/replay-early.png)
+
+End of a 5,390-event replay on a narrow panel: one live bee remains, the other 304 finished agents have folded into the counter cell.
+
+![End of the replay: one live bee and 304 folded agents](screenshots/replay-end-narrow.png)
+
 ## Install
 
 From this folder, archive the three files at the ZIP root:
