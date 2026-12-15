@@ -9,21 +9,21 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
           path: coddy-extentions
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           repository: coddy-project/coddy-agent
           ref: 1ffc7c888ceb3b0638432ea356340434c305ac60 # API 3 SDK, coddy-agent#833
           persist-credentials: false
           path: coddy-agent
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v6
         with:
           cache: false
           go-version-file: coddy-agent/go.mod
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - name: Install coddy-agent UI dependencies
