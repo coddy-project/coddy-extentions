@@ -35,6 +35,45 @@ The [manifest schema](manifest.schema.json) documents compatibility declarations
 | [debug-mode](debug-mode/manifest.json) | Manifest-only API v2 package: a custom Debug mode and prompt without any executable backend. |
 | [scheduled-task](scheduled-task/manifest.json) | API v2 scheduler package: direct second-precision `schedule.run` calls without an LLM turn. |
 | [telnet](telnet/manifest.json) | API v2 loopback Telnet channel: each line passes through `channel.message`, then an approved prompt uses an ordinary Coddy session. |
+| [messenger-extensions](messenger-extensions/README.md) | Eight independent API 3 Go/WASM channels: MAX, Yandex Messenger, VK Teams, Viber, eXpress Bot API + BotX, `express-botx`, Bitrix24 and the custom-command example. Includes files, cards, retries, signed webhooks and real package builds. |
+
+## Build an example
+
+A JavaScript or manifest-only example needs no compilation: put the files listed below at the ZIP root. For example, from `first-extension`:
+
+```bash
+mkdir -p ../build/extensions
+python -m zipfile -c ../build/extensions/first-extension.zip manifest.json main.js
+```
+
+| Example | Files to put at the ZIP root |
+| --- | --- |
+| `first-extension` | `manifest.json`, `main.js` |
+| `hello` | `manifest.json`, `main.js`, `panel.html`, `style.css` |
+| `local-api` | `manifest.json`, `main.js` |
+| `stream-tools` | `manifest.json`, `main.js` |
+| `workflow-tools` | `manifest.json`, `main.js` |
+| `theme-lab` | `manifest.json`, `main.js`, `style.css` |
+| `ocean-theme` | `manifest.json`, `main.js`, `ocean.css` |
+| `ok-coddy` | `manifest.json`, `main.js`, `style.css` |
+| `ok-coddy-addon` | `manifest.json`, `main.js` |
+| `neuraldeep-onboarding` | `manifest.json`, `main.js`, `style.css` |
+| `neuraldeep-stability` | `manifest.json`, `main.js`, `style.css` |
+| `wasm-ui` | `manifest.json`, `main.js`, `module.wasm` |
+| `wasm-backend` | `manifest.json`, `backend.wasm` |
+| `debug-mode` | `manifest.json`, `debug.md` |
+| `scheduled-task` | `manifest.json`, `backend.wasm` |
+| `telnet` | `manifest.json`, `backend.wasm` |
+
+For the seven messengers, install Go 1.26 or newer and clone [`coddy-agent`](https://github.com/coddy-project/coddy-agent) beside this repository. Use the [SDK revision tested in CI](messenger-extensions/README.md#build). From this repository's root:
+
+```bash
+bash messenger-extensions/build.sh
+```
+
+The packages land in `build/messenger-extensions/<name>.zip`. Append `max`, `yandex`, `vkteams`, `viber`, `express`, `express-botx`, `bitrix24` or `command-example` to build only that one.
+
+Every ZIP has its manifest at the archive root. Install the chosen ZIP in **Settings → Extensions**, or name it in [`extensions.packages[]`](messenger-extensions/README.md#install-from-configyaml). The build does not enable the package.
 
 For a local API, replace ordinary browser fetch with the SDK helper.
 

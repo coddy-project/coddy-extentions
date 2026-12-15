@@ -599,6 +599,176 @@
           }
         }
       }
+    },
+    {
+      "type": "object",
+      "required": ["api", "id", "name", "version"],
+      "properties": {
+        "id": {"$ref": "#/oneOf/1/properties/id"},
+        "name": {"$ref": "#/oneOf/1/properties/name"},
+        "version": {"$ref": "#/oneOf/1/properties/version"},
+        "description": {"$ref": "#/oneOf/1/properties/description"},
+        "required_features": {"$ref": "#/oneOf/1/properties/required_features"},
+        "engines": {"$ref": "#/oneOf/1/properties/engines"},
+        "ui": {"$ref": "#/oneOf/1/properties/ui"},
+        "themes": {"$ref": "#/oneOf/1/properties/themes"},
+        "grants": {"$ref": "#/oneOf/1/properties/grants"},
+        "api": {"const": 3},
+        "permissions": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "anyOf": [
+              {"$ref": "#/oneOf/1/properties/permissions/items"},
+              {"enum": ["channels.serve", "channels.deliver", "channels.commands", "blobs", "crypto.hmac"]}
+            ]
+          }
+        },
+        "backend": {
+          "$ref": "#/oneOf/1/properties/backend",
+          "properties": {
+            "secret_env": {
+              "type": "array",
+              "maxItems": 16,
+              "uniqueItems": true,
+              "items": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,63}$"}
+            },
+            "net": {
+              "type": "object",
+              "properties": {
+                "hosts": {
+                  "type": "array",
+                  "maxItems": 32,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "maxLength": 255,
+                    "pattern": "^(\\*\\.)?[A-Za-z0-9]+([A-Za-z0-9-]*[A-Za-z0-9])?(\\.[A-Za-z0-9]+([A-Za-z0-9-]*[A-Za-z0-9])?)*(:[0-9]{1,5})?$"
+                  }
+                },
+                "proxy": {"enum": ["", "none", "inherit"]},
+                "ca_file": {"type": "string"}
+              }
+            }
+          }
+        },
+        "contributes": {
+          "type": "object",
+          "properties": {
+            "tools": {"$ref": "#/oneOf/1/properties/contributes/properties/tools"},
+            "modes": {"$ref": "#/oneOf/1/properties/contributes/properties/modes"},
+            "commands": {"$ref": "#/oneOf/1/properties/contributes/properties/commands"},
+            "mentions": {"$ref": "#/oneOf/1/properties/contributes/properties/mentions"},
+            "events": {"$ref": "#/oneOf/1/properties/contributes/properties/events"},
+            "prompt_context": {"$ref": "#/oneOf/1/properties/contributes/properties/prompt_context"},
+            "schedules": {"$ref": "#/oneOf/1/properties/contributes/properties/schedules"},
+            "workspace": {"$ref": "#/oneOf/1/properties/contributes/properties/workspace"},
+            "message_transform": {"$ref": "#/oneOf/1/properties/contributes/properties/message_transform"},
+            "channels": {
+              "type": "array",
+              "items": {
+                "oneOf": [
+                  {"$ref": "#/oneOf/1/properties/contributes/properties/channels/items"},
+                  {
+                    "type": "object",
+                    "required": ["id", "driver"],
+                    "properties": {
+                      "id": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$"},
+                      "driver": {"const": "messenger"},
+                      "listen": {"const": ""},
+                      "settings": {
+                        "type": "object",
+                        "maxProperties": 64,
+                        "propertyNames": {"pattern": "^[a-z][a-z0-9_.-]{0,63}$"},
+                        "additionalProperties": {"type": "string", "maxLength": 4096}
+                      },
+                      "workspace": {"type": "string", "maxLength": 4096, "pattern": "^[^\\u0000]*$"},
+                      "workspaces": {
+                        "type": "object",
+                        "maxProperties": 64,
+                        "propertyNames": {"minLength": 1, "maxLength": 256, "pattern": "^[^\\u0000\\r\\n]*$"},
+                        "additionalProperties": {"type": "string", "maxLength": 4096, "pattern": "^[^\\u0000]*$"}
+                      },
+                      "permissions_surface": {"type": "boolean"},
+                      "questions_surface": {"type": "boolean"},
+                      "ask_timeout_ms": {"anyOf": [{"const": 0}, {"type": "integer", "minimum": 1000, "maximum": 3600000}]},
+                      "limits": {
+                        "type": "object",
+                        "properties": {
+                          "text_units": {"anyOf": [{"const": 0}, {"type": "number", "minimum": 256, "maximum": 32000}]},
+                          "writes_per_second": {"anyOf": [{"const": 0}, {"type": "number", "minimum": 0.1, "maximum": 50}]},
+                          "requests_per_second": {"anyOf": [{"const": 0}, {"type": "number", "minimum": 0.5, "maximum": 200}]},
+                          "document_bytes": {"type": "integer", "minimum": 0, "maximum": 536870912},
+                          "video_bytes": {"type": "integer", "minimum": 0, "maximum": 536870912},
+                          "audio_bytes": {"type": "integer", "minimum": 0, "maximum": 536870912}
+                        }
+                      },
+                      "features": {
+                        "type": "object",
+                        "properties": {
+                          "edit": {"type": "boolean"},
+                          "typing": {"type": "boolean"},
+                          "files": {"type": "boolean"},
+                          "cards": {"type": "boolean"},
+                          "steps": {"type": "boolean"},
+                          "commands": {"type": "boolean"},
+                          "stream": {"type": "boolean"},
+                          "reasoning": {"type": "boolean"},
+                          "measure": {"type": "boolean"}
+                        }
+                      },
+                      "retry": {
+                        "type": "object",
+                        "properties": {
+                          "text_ms": {"type": "array", "maxItems": 8, "items": {"type": "integer", "minimum": 100, "maximum": 600000}},
+                          "media_ms": {"type": "array", "maxItems": 8, "items": {"type": "integer", "minimum": 100, "maximum": 600000}},
+                          "media_errors": {
+                            "type": "array",
+                            "maxItems": 16,
+                            "items": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[^ \\t\\r\\n]+$"}
+                          }
+                        }
+                      },
+                      "webhook": {
+                        "type": "object",
+                        "required": ["algorithm", "secret_env", "signature_header"],
+                        "properties": {
+                          "algorithm": {"enum": ["hmac-sha256", "jwt-hs256"]},
+                          "secret_env": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,63}$"},
+                          "signature_header": {"type": "string", "pattern": "^[A-Za-z0-9-]{1,64}$"},
+                          "audience": {"type": "string", "maxLength": 512},
+                          "issuer": {"type": "string", "maxLength": 512}
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": ["contributes"],
+            "properties": {
+              "contributes": {
+                "required": ["channels"],
+                "properties": {
+                  "channels": {"contains": {"type": "object", "required": ["driver"], "properties": {"driver": {"const": "messenger"}}}}
+                }
+              }
+            }
+          },
+          "then": {
+            "required": ["backend", "permissions"],
+            "properties": {
+              "permissions": {"allOf": [{"contains": {"const": "channels.serve"}}, {"contains": {"const": "channels.deliver"}}]}
+            }
+          }
+        }
+      ]
     }
   ]
 }

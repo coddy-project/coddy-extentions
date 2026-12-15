@@ -1,0 +1,34 @@
+{
+  "api": 3,
+  "id": "max-messenger",
+  "name": "MAX Messenger",
+  "version": "0.1.1",
+  "description": "MAX Bot API channel for Coddy",
+  "backend": {
+    "type": "wazero", "entry": "backend.wasm", "abi": 1,
+    "secret_env": ["MAX_BOT_TOKEN"],
+    "net": {
+      "hosts": ["platform-api2.max.ru", "iu.oneme.ru", "i.oneme.ru", "fu.oneme.ru", "oneme.ru"],
+      "ca_file": "mincifry-root.crt"
+    }
+  },
+  "permissions": ["channels.serve", "channels.deliver", "channels.commands", "net.fetch", "blobs", "kv"],
+  "contributes": {
+    "channels": [{
+      "id": "main",
+      "driver": "messenger",
+      "settings": {
+        "base_url": "https://platform-api2.max.ru",
+        "admin_ids": "",
+        "file_error_template": "⚠️ Файл «{name}» не доставлен: {error}. Текст ответа отправлен отдельно.",
+        "stop_text": "⏹ Прервано.",
+        "stop_idle_text": "Активного хода нет."
+      },
+      "features": {"files": true, "edit": true, "typing": true, "cards": true, "steps": true, "commands": true, "stream": true, "reasoning": false, "measure": true},
+      "permissions_surface": true,
+      "questions_surface": true,
+      "limits": {"text_units": 4000, "document_bytes": 134217728, "video_bytes": 262144000, "audio_bytes": 268435456, "writes_per_second": 2, "requests_per_second": 30},
+      "retry": {"text_ms": [2000, 4000, 8000], "media_ms": [3000, 6000, 9000]}
+    }]
+  }
+}
