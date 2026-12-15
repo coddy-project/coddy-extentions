@@ -14,7 +14,7 @@ git clone https://github.com/coddy-project/coddy-extentions.git
 git clone https://github.com/coddy-project/coddy-agent.git
 
 # Use the same API 3 revision as CI, even after the feature branch is deleted.
-git -C coddy-agent fetch origin 1ffc7c888ceb3b0638432ea356340434c305ac60
+git -C coddy-agent fetch origin 9ddbacf0eb847f60e4f933a0ecabf56ff4bc99d7
 git -C coddy-agent switch --detach FETCH_HEAD
 
 cd coddy-extentions
@@ -136,7 +136,7 @@ outgoing file ends in a visible delivery warning.
 person's answer. Deliver the later button callback or custom text through
 `Client.Answer`, which calls `channel.answer` with the same `ask_id` and `peer`.
 The host waits for that separate operation until the answer or timeout. See
-[`sdk/messenger/README.md`](https://github.com/coddy-project/coddy-agent/blob/1ffc7c888ceb3b0638432ea356340434c305ac60/sdk/messenger/README.md) for the complete
+[`sdk/messenger/README.md`](https://github.com/coddy-project/coddy-agent/blob/9ddbacf0eb847f60e4f933a0ecabf56ff4bc99d7/sdk/messenger/README.md) for the complete
 manifest and callback example.
 
 ### Tool steps and intermediate messages
@@ -153,13 +153,38 @@ The host handles `/stop` acknowledgements for every adapter and reports whether 
 
 ### Commands
 
-With `features.commands` and the `channels.commands` scope, `channel.command` runs `/clear`, `/resume`, `/context`, `/model`, `/mcp`, `/goal`, settings commands and `contributes.commands` through the shared session manager. `kind:"options"` describes a menu with the command `name` and option ids; the adapter returns the selection through another `channel.command`.
+With `features.commands` and the `channels.commands` scope, `channel.command` runs `/help`, `/start`, `/clear`, `/resume`, `/context`, `/model`, `/mcp`, `/goal`, settings commands and `contributes.commands` through the shared session manager. `kind:"options"` describes a menu with the command `name` and option ids; the adapter returns the selection through another `channel.command`.
 
 `/clear` creates a new session without deleting the old one. `/resume` rebinds the conversation without moving history. Bindings persist in `channel-<channel>-sessions.json`, and switching is refused during an active turn. Contributed commands, `/model`, `/mcp`, `/resume` and `/clear` require an administrator from the host-side `extensions.channels` policy; `Peer.is_admin` is not an authorization decision.
 
 For groups, `access: admins` limits prompts to host administrators and `users` adds an allowlist. Non-admins have read-only workspace access in both direct and group conversations. `require_workspace` disables fallback to the daemon directory. For groups and non-admins, permission requests go to every administrator's direct conversation and the first answer cancels the other cards, independently of the group's `presentation.cards` setting. MAX refreshes these administrators through `channel.admins` on each polling cycle.
 
 Custom commands use `contributes.commands`: `message` answers locally, `prompt` uses the normal session turn and `mode` changes the session mode. MAX renders model and resume choices as inline buttons. Other adapters can use the same contract for their own commands. [`command-example`](command-example/) is the smallest working package with a local-answer command and a prompt command.
+
+### MAX setup
+
+MAX 0.2.0 requires the host changes in [coddy-agent#870](https://github.com/coddy-project/coddy-agent/pull/870). Upgrade the host before replacing the ZIP. The build instructions above pin the matching SDK. The channel id for the shipped package is `max-messenger/main`.
+
+```yaml
+extensions:
+  channels:
+    max-messenger/main:
+      admins: ["42", "73"]
+      default_access: deny
+      resume_all: ["42"]
+      chats:
+        "-123":
+          access: admins
+          resume_all: ["73"]
+```
+
+By default, `/resume` lists sessions from the current chat. In this example, administrator `42` can browse all sessions in a direct message. Administrator `73` can do so in group `-123`. Everyone in the group can see session titles and replies. Omit the group's `resume_all` to keep server-wide browsing out of the group.
+
+MAX checks `channel.admitted` before downloading attachments, dispatching commands or applying callbacks. Denied chats receive no message. `/stop` uses the host's immediate path, which checks access itself. The MAX Start button sends `bot_started`. It uses the same host command as `/start`. Edit the Russian replies in `max/manifest.json` under `settings` and rebuild the package to change them.
+
+`/resume` and `/model` show ten choices per page. Navigation requests the current menu from the host and edits the original message. If a search matches more than ten sessions, narrow it with `/resume <title or id>`. A single match switches sessions.
+
+The host refreshes typing every four seconds (`limits.typing_interval_ms`). MAX sends `typing_on` to the group or the direct dialog id from the incoming message. The adapter keeps up to 512 dialog mappings in extension storage so separate WASM invocations can find them. When a turn ends, the host stops refreshing the indicator and MAX clears it.
 
 ### ABI reminders
 

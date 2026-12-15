@@ -8,11 +8,12 @@ import (
 )
 
 type Host struct {
-	Calls   []messenger.HostRequest
-	Fetch   func(messenger.FetchRequest) messenger.FetchResponse
-	Command func(messenger.CommandRequest) messenger.CommandResult
-	Admins  []string
-	KV      map[string]json.RawMessage
+	Calls    []messenger.HostRequest
+	Fetch    func(messenger.FetchRequest) messenger.FetchResponse
+	Admitted func(messenger.Peer) bool
+	Command  func(messenger.CommandRequest) messenger.CommandResult
+	Admins   []string
+	KV       map[string]json.RawMessage
 }
 
 func (h *Host) Call(_ context.Context, request messenger.HostRequest) (json.RawMessage, error) {
@@ -28,6 +29,14 @@ func (h *Host) Call(_ context.Context, request messenger.HostRequest) (json.RawM
 			return json.Marshal(response)
 		}
 		return json.RawMessage(`{"status":200,"base64":"e30="}`), nil
+	case "channel.admitted":
+		var target struct {
+			Peer messenger.Peer `json:"peer"`
+		}
+		if err := json.Unmarshal(request.Data, &target); err != nil {
+			return nil, err
+		}
+		return json.Marshal(map[string]bool{"ok": true, "admitted": h.Admitted == nil || h.Admitted(target.Peer)})
 	case "channel.command":
 		var command messenger.CommandRequest
 		if err := json.Unmarshal(request.Data, &command); err != nil {

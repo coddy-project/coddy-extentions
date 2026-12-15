@@ -1,12 +1,15 @@
 package packages_test
 
 import (
+	"context"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/EvilFreelancer/coddy-agent/internal/extensions"
@@ -49,6 +52,10 @@ func TestMessengerPackages(t *testing.T) {
 			if err != nil || json.Unmarshal(raw, &result) != nil || !result.OK || result.Units != 5 {
 				t.Fatalf("measure: %s (%v)", raw, err)
 			}
+			if name == "max" {
+				testMAXService(t, runtime, entry, host)
+				return
+			}
 			if name != "vkteams" && name != "yandex" {
 				return
 			}
@@ -82,5 +89,88 @@ func TestMessengerPackages(t *testing.T) {
 				t.Fatalf("send: %s (%v)", raw, err)
 			}
 		})
+	}
+}
+
+// Poll the installed guest once. Keep storage real so the next instance
+// must recover the MAX dialog id from the service's KV writes.
+func testMAXService(t *testing.T, runtime *extensions.Runtime, entry extensions.Entry, local *extensions.LocalHost) {
+	t.Helper()
+	channel := entry.Contributes.Channels[0]
+	if channel.Settings["help_text"] == "" || channel.Limits.Resolved().TypingIntervalMS != 4000 {
+		t.Fatal("missing MAX settings")
+	}
+	const updates = `{"marker":5,"updates":[
+		{"update_type":"bot_started","chat_id":17,"user":{"user_id":99}},
+		{"update_type":"message_created","message":{"sender":{"user_id":42},"recipient":{"chat_type":"dialog","chat_id":987},"body":{"mid":"m1","text":"/help"}}}
+	]}`
+	var checks, commands, replies, typing int
+	host := extensions.HostFunc(func(ctx context.Context, req extensions.HostRequest) (json.RawMessage, error) {
+		switch req.Operation {
+		case "channel.admins":
+			return json.RawMessage(`{"admins":[]}`), nil
+		case "channel.admitted":
+			checks++
+			var target struct {
+				Channel string
+				Peer    struct {
+					UserID string `json:"user_id"`
+				}
+			}
+			if json.Unmarshal(req.Data, &target) != nil || target.Channel != "max-messenger/main" {
+				t.Errorf("bad target %s", req.Data)
+			}
+			return json.Marshal(map[string]bool{"admitted": target.Peer.UserID == "42"})
+		case "channel.command":
+			commands++
+			var command struct{ Message struct{ Name string } }
+			if json.Unmarshal(req.Data, &command) != nil || command.Message.Name != "help" {
+				t.Errorf("unexpected command %s", req.Data)
+			}
+			return json.Marshal(map[string]any{"ok": true, "kind": "answer", "text": channel.Settings["help_text"]})
+		case "time.sleep":
+			return json.RawMessage(`{"cancelled":true}`), nil
+		case "net.fetch":
+			var fetch struct {
+				URL  string
+				Body string `json:"json_body"`
+			}
+			if err := json.Unmarshal(req.Data, &fetch); err != nil {
+				return nil, err
+			}
+			body := "{}"
+			switch {
+			case strings.Contains(fetch.URL, "/updates?"):
+				body = updates
+			case strings.Contains(fetch.URL, "/messages?") && strings.Contains(fetch.URL, "user_id=42") && strings.Contains(fetch.Body, "/context"):
+				replies++
+			case strings.HasSuffix(fetch.URL, "/chats/987/actions") && strings.Contains(fetch.Body, "typing_on"):
+				typing++
+			default:
+				t.Errorf("unexpected MAX call %s", fetch.URL)
+			}
+			return json.Marshal(map[string]any{"status": 200, "base64": base64.StdEncoding.EncodeToString([]byte(body))})
+		case "kv.get", "kv.put":
+			return local.Call(ctx, req)
+		default:
+			t.Errorf("unexpected operation %s", req.Operation)
+			return nil, nil
+		}
+	})
+	payload := map[string]any{"channel": "max-messenger/main", "settings": channel.Settings}
+	service, err := runtime.NewService(entry, extensions.ServiceOptions{Operation: "channel.serve", Payload: payload, Host: host})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.Run(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	payload["conversation"] = "user:42"
+	payload["active"] = true
+	if _, err := runtime.Invoke(t.Context(), entry, "channel.typing", payload, host); err != nil {
+		t.Fatal(err)
+	}
+	if checks != 2 || commands != 1 || replies != 1 || typing != 1 {
+		t.Fatalf("checks=%d commands=%d replies=%d typing=%d", checks, commands, replies, typing)
 	}
 }

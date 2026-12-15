@@ -697,6 +697,7 @@
                         "properties": {
                           "text_units": {"anyOf": [{"const": 0}, {"type": "number", "minimum": 256, "maximum": 32000}]},
                           "writes_per_second": {"anyOf": [{"const": 0}, {"type": "number", "minimum": 0.1, "maximum": 50}]},
+                          "typing_interval_ms": {"anyOf": [{"const": 0}, {"type": "integer", "minimum": 100, "maximum": 60000}]},
                           "requests_per_second": {"anyOf": [{"const": 0}, {"type": "number", "minimum": 0.5, "maximum": 200}]},
                           "document_bytes": {"type": "integer", "minimum": 0, "maximum": 536870912},
                           "video_bytes": {"type": "integer", "minimum": 0, "maximum": 536870912},
