@@ -1,0 +1,9 @@
+{
+  "api": 1,
+  "id": "dashboard-summary",
+  "name": "Dashboard summary",
+  "version": "1.0.0",
+  "description": "A manually refreshed dashboard attention count",
+  "required_features": ["dashboard.toolbar", "settings.fields", "settings.rename.row"],
+  "ui": { "entry": "main.js" }
+}
