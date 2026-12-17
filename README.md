@@ -19,6 +19,7 @@ The [manifest schema](manifest.schema.json) documents compatibility declarations
 
 | Example                                                | What to copy                                                                                                                                                                                                                                       |
 | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [dashboard-summary](dashboard-summary/README.md) | Dashboard toolbar anchor, a manually refreshed attention count and a field in Dashboard settings. |
 | [first-extension](first-extension/main.js)             | Minimal manifest, page, DOM event and cleanup.                                                                                                                                                                                                     |
 | [hello](hello/main.js)                                 | Separate HTML/CSS assets, a counter and the theme colours.                                                                                                                                                                                         |
 | [local-api](local-api/main.js)                         | `coddy.net.fetch` for GET/POST, binary-capable transport and cancellation. `localhost` means the Coddy server.                                                                                                                                     |
@@ -49,6 +50,7 @@ python -m zipfile -c ../build/extensions/first-extension.zip manifest.json main.
 
 | Example | Files to put at the ZIP root |
 | --- | --- |
+| `dashboard-summary` | `manifest.json`, `main.js` |
 | `first-extension` | `manifest.json`, `main.js` |
 | `hello` | `manifest.json`, `main.js`, `panel.html`, `style.css` |
 | `local-api` | `manifest.json`, `main.js` |
