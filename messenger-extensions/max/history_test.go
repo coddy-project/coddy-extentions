@@ -39,7 +39,7 @@ func TestMAXHistoryRequiresGroupClickAndChecksReader(t *testing.T) {
 			t.Fatal(err)
 		}
 		body := host.LastFetch(t).JSONBody
-		if !strings.Contains(body, "history:sess_a:0") || strings.Contains(body, "private preview") != (kind == "dialog") {
+		if strings.Contains(body, "Winter") != (kind == "dialog") || !strings.Contains(body, "history:sess_a:0") || strings.Contains(body, "private preview") != (kind == "dialog") {
 			t.Fatalf("%s: %s", kind, body)
 		}
 	}

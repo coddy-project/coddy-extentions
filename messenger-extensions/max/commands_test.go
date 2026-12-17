@@ -129,7 +129,7 @@ func TestMAXPagedResumeRechecksAccess(t *testing.T) {
 	}
 	click("page:resume:1")
 	fetches := maxFetches(t, host)
-	if len(fetches) != 3 || fetches[1].Method != "PUT" || !strings.Contains(fetches[1].URL, "message_id=menu") || !strings.Contains(fetches[1].JSONBody, "[web] Title 10") || !strings.Contains(fetches[1].JSONBody, "command:resume:sess_10") {
+	if len(fetches) != 3 || fetches[1].Method != "PUT" || !strings.Contains(fetches[1].URL, "message_id=menu") || strings.Contains(fetches[1].JSONBody, "Title") || !strings.Contains(fetches[1].JSONBody, "command:resume:sess_10") {
 		t.Fatalf("second page %.500v", fetches)
 	}
 	click("command:resume:sess_10")
@@ -200,5 +200,42 @@ func TestMAXPageRequiresOriginalRecipient(t *testing.T) {
 		if !strings.Contains(host.LastFetch(t).URL, "/answers?") {
 			t.Fatal("missing callback acknowledgement")
 		}
+	}
+}
+
+func TestMAXResumeRequestsOnlyTheVisiblePage(t *testing.T) {
+	var pages []int
+	host := &testutil.Host{Command: func(req messenger.CommandRequest) messenger.CommandResult {
+		m := req.Message
+		if m.PageSize != 10 || m.Arguments != "" {
+			t.Fatalf("request %+v", m)
+		}
+		pages = append(pages, m.Page)
+		return messenger.CommandResult{Kind: "options", Name: "resume", Page: m.Page, Pages: 11, Total: 101, Options: []messenger.CommandOption{{ID: fmt.Sprintf("sess_%d", m.Page*10), Label: "Session"}}}
+	}}
+	client := testutil.Client(host, nil)
+	a := &maxAdapter{}
+	a.init(client)
+	peer := a.peer(maxUser{UserID: 42}, 7, "dialog")
+	if err := a.command(t.Context(), client, peer, "start", "resume", ""); err != nil {
+		t.Fatal(err)
+	}
+	if body := host.LastFetch(t).JSONBody; !strings.Contains(body, "page:resume:1") {
+		t.Fatal(body)
+	}
+	if err := a.changePage(t.Context(), client, peer, "menu", "cb", "resume", "10"); err != nil {
+		t.Fatal(err)
+	}
+	body := host.LastFetch(t).JSONBody
+	if fmt.Sprint(pages) != "[0 10]" || !strings.Contains(body, "command:resume:sess_100") || !strings.Contains(body, "11/11") || !strings.Contains(body, "page:resume:9") || strings.Contains(body, "page:resume:11") {
+		t.Fatal(pages, body)
+	}
+}
+
+func TestMAXFilteredRemoteMenuUsesTotal(t *testing.T) {
+	r := messenger.CommandResult{Name: "resume", Pages: 16, Total: 151, Options: make([]messenger.CommandOption, 10)}
+	body, err := json.Marshal(commandMenu(r, 0, true))
+	if err != nil || !strings.Contains(string(body), "10 из 151") || strings.Contains(string(body), "page:resume:") {
+		t.Fatal(string(body), err)
 	}
 }

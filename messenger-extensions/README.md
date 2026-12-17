@@ -14,7 +14,7 @@ git clone https://github.com/coddy-project/coddy-extentions.git
 git clone https://github.com/coddy-project/coddy-agent.git
 
 # Use the same API 3 revision as CI, even after the feature branch is deleted.
-git -C coddy-agent fetch origin 2c49c8e3663553260449fea2cfc8fd200dc8a40c
+git -C coddy-agent fetch origin 80e5a3b6d57b9b0054166b9c6eefd70412c0bc2a
 git -C coddy-agent switch --detach FETCH_HEAD
 
 cd coddy-extentions
@@ -136,7 +136,7 @@ outgoing file ends in a visible delivery warning.
 person's answer. Deliver the later button callback or custom text through
 `Client.Answer`, which calls `channel.answer` with the same `ask_id` and `peer`.
 The host waits for that separate operation until the answer or timeout. See
-[`sdk/messenger/README.md`](https://github.com/coddy-project/coddy-agent/blob/2c49c8e3663553260449fea2cfc8fd200dc8a40c/sdk/messenger/README.md) for the complete
+[`sdk/messenger/README.md`](https://github.com/coddy-project/coddy-agent/blob/80e5a3b6d57b9b0054166b9c6eefd70412c0bc2a/sdk/messenger/README.md) for the complete
 manifest and callback example.
 
 ### Tool steps and intermediate messages
@@ -178,11 +178,11 @@ extensions:
           resume_all: ["73"]
 ```
 
-By default, `/resume` lists sessions from the current chat. In this example, administrator `42` can browse all sessions in a direct message. Administrator `73` can do so in group `-123`. Everyone in the group can see session titles and replies. Omit the group's `resume_all` to keep server-wide browsing out of the group.
+By default, `/resume` lists sessions from the current chat. In this example, administrator `42` can browse all sessions in a direct message. Administrator `73` can do so in group `-123`. Everyone in the group can see replies. Group menus, confirmations and `/context` use session ids instead of titles because a title can contain the first message. Omit the group's `resume_all` to keep server-wide browsing out of the group.
 
 MAX checks `channel.admitted` before downloading attachments, dispatching commands or applying callbacks. Denied chats receive no message. `/stop` uses the host's immediate path, which checks access itself. The MAX Start button sends `bot_started`. It uses the same host command as `/start`. Edit the Russian replies in `max/manifest.json` under `settings` and rebuild the package to change them.
 
-`/resume` and `/model` show ten choices per page. Navigation requests the current menu from the host and edits the original message. If a search matches more than ten sessions, narrow it with `/resume <title or id>`. A single match switches sessions.
+`/resume` and `/model` show ten choices per page. MAX requests one `/resume` page from the host per click, including pages beyond the first 100 sessions. The host checks access again before MAX edits the original message. MAX paginates `/model` locally. If a search matches more than ten sessions, narrow it with an id prefix. In direct chats you can also search by title. A single match switches sessions.
 
 After a successful `/resume`, MAX shows the latest messages in a direct chat. In a group the confirmation carries a button to publish history. Every click asks the host to check the reader's access again. The transcript is visible to the entire group once published. Administrators can also use `/history <session_id>` or `/history <session_id> 0` for the first page, newest messages first.
 

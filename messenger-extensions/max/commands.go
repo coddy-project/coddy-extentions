@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"strconv"
+	"strings"
 
 	"github.com/EvilFreelancer/coddy-agent/sdk/messenger"
 	"github.com/coddy-project/coddy-extentions/messenger-extensions/internal/wire"
@@ -12,8 +13,24 @@ import (
 
 const commandPageSize = 10
 
+func requestCommand(ctx context.Context, client *messenger.Client, peer messenger.Peer, key, name, arguments string, page int) (messenger.CommandResult, error) {
+	msg := messenger.CommandMessage{Key: key, Name: name, Arguments: arguments}
+	if name == "resume" {
+		msg.Page = page
+		msg.PageSize = commandPageSize
+	}
+	result, err := client.Command(ctx, messenger.CommandRequest{Peer: peer, Message: msg})
+	// Older hosts return unpaged labels derived from the first user message.
+	if peer.IsGroup && name == "resume" && result.Pages == 0 {
+		for i := range result.Options {
+			result.Options[i].Label = result.Options[i].ID
+		}
+	}
+	return result, err
+}
+
 func (a *maxAdapter) command(ctx context.Context, client *messenger.Client, peer messenger.Peer, key, name, arguments string) error {
-	result, err := client.Command(ctx, messenger.CommandRequest{Peer: peer, Message: messenger.CommandMessage{Key: key, Name: name, Arguments: arguments}})
+	result, err := requestCommand(ctx, client, peer, key, name, arguments, 0)
 	if err != nil {
 		return err
 	}
@@ -24,7 +41,11 @@ func (a *maxAdapter) command(ctx context.Context, client *messenger.Client, peer
 	if name == "resume" && result.SessionID != "" {
 		if peer.IsGroup {
 			// A group must explicitly ask to publish transcript text.
-			body := historyMenu(result.Text, historyButton(result.SessionID, 0, "Показать историю в группе"))
+			confirmation := client.Setting("resumed_template")
+			if confirmation == "" {
+				confirmation = "Выбрана сессия {title}."
+			}
+			body := historyMenu(strings.ReplaceAll(confirmation, "{title}", result.SessionID), historyButton(result.SessionID, 0, "Показать историю в группе"))
 			_, err = a.sendMessage(ctx, client, peer, "", body)
 			return err
 		}
@@ -54,14 +75,13 @@ func (a *maxAdapter) changePage(ctx context.Context, client *messenger.Client, p
 	if err != nil || page < 0 || (name != "model" && name != "resume") {
 		return errMalformedUpdate
 	}
-	result, err := client.Command(ctx, messenger.CommandRequest{Peer: peer, Message: messenger.CommandMessage{Key: key, Name: name}})
+	result, err := requestCommand(ctx, client, peer, key, name, "", page)
 	if err != nil {
 		return err
 	}
 	if result.Kind != "options" || result.Name != name || len(result.Options) == 0 {
 		return nil
 	}
-	page = min(page, (len(result.Options)-1)/commandPageSize)
 	body := commandMenu(result, page, false)
 	return a.editMenu(ctx, client, mid, body)
 }
@@ -71,26 +91,35 @@ func (a *maxAdapter) editMenu(ctx context.Context, client *messenger.Client, mid
 }
 
 func commandMenu(result messenger.CommandResult, page int, filtered bool) map[string]any {
-	start := page * commandPageSize
-	end := min(start+commandPageSize, len(result.Options))
+	options := result.Options
+	total, pages := result.Total, result.Pages
+	if pages > 0 {
+		page = result.Page
+	} else if len(options) > 0 {
+		total = len(options)
+		pages = (total-1)/commandPageSize + 1
+		page = min(page, pages-1)
+		start := page * commandPageSize
+		options = options[start:min(start+commandPageSize, total)]
+	}
 	var rows [][]map[string]string
 	button := func(label, payload string) map[string]string {
 		return map[string]string{"type": "callback", "text": clipMAXText(label, 128), "payload": payload}
 	}
-	for _, option := range result.Options[start:end] {
+	for _, option := range options {
 		rows = append(rows, []map[string]string{button(option.Label, "command:"+result.Name+":"+option.ID)})
 	}
 	text := result.Text
-	if filtered && end < len(result.Options) {
-		text += fmt.Sprintf("\nПоказаны первые %d из %d. Уточните запрос /resume.", end, len(result.Options))
-	} else if len(result.Options) > commandPageSize {
-		text += fmt.Sprintf(" (%d/%d)", page+1, (len(result.Options)-1)/commandPageSize+1)
+	if filtered && len(options) < total {
+		text += fmt.Sprintf("\nПоказаны первые %d из %d. Уточните запрос /resume.", len(options), total)
+	} else if pages > 1 {
+		text += fmt.Sprintf(" (%d/%d)", page+1, pages)
 		var nav []map[string]string
 		prefix := "page:" + result.Name + ":"
 		if page > 0 {
 			nav = append(nav, button("← Назад", prefix+strconv.Itoa(page-1)))
 		}
-		if end < len(result.Options) {
+		if page+1 < pages {
 			nav = append(nav, button("Дальше →", prefix+strconv.Itoa(page+1)))
 		}
 		rows = append(rows, nav)
