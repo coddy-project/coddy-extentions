@@ -1,0 +1,10 @@
+{
+  "api": 1,
+  "id": "hive-replay",
+  "name": "Hive replay",
+  "version": "1.4.3",
+  "description": "Replays a chat's subagent runs as a compact beehive: the orchestrator queen in the centre cell, at most twelve live agent cells around her, every future agent shown as a larva until spawn hatches it into a worker bee (or a Goal drone), finished agents folding into the single done-counter cell, and message flights between queen, workers and peers.",
+  "permissions": ["ui.page", "sessions.read"],
+  "required_features": ["ui.pages", "sessions.normalized"],
+  "ui": { "entry": "main.js", "styles": ["style.css"] }
+}

@@ -31,6 +31,7 @@ The [manifest schema](manifest.schema.json) documents compatibility declarations
 | [neuraldeep-onboarding](neuraldeep-onboarding/main.js) | An onboarding dialog that writes the provider, optional proxy and `neuraldeep/qwen3.6-35b-a3b` model through one `coddy.providers.upsert` call by name. |
 | [neuraldeep-stability](neuraldeep-stability/main.js)   | A declarative Settings block that appears only in the `neuraldeep` provider row and renders `status.neuraldeep.ru/api/v2/uptime.json` through the server-side `coddy.net.fetch` proxy: current status, per-component uptime and daily history.     |
 | [wasm-ui](wasm-ui/main.js) | Browser WebAssembly: `coddy.assets.bytes` loads `module.wasm` from the package and the page computes inside the browser. |
+| [hive-replay](hive-replay/main.js) | A compact beehive replay of a chat's subagent runs: queen in the centre, at most twelve live cells, finished agents folding into one done-counter cell. |
 | [wasm-backend](wasm-backend/manifest.json) | API v2 `wazero` backend: a sandboxed agent tool, a custom review mode, effect metadata and permission defaults. |
 | [debug-mode](debug-mode/manifest.json) | Manifest-only API v2 package: a custom Debug mode and prompt without any executable backend. |
 | [scheduled-task](scheduled-task/manifest.json) | API v2 scheduler package: direct second-precision `schedule.run` calls without an LLM turn. |
@@ -60,6 +61,7 @@ python -m zipfile -c ../build/extensions/first-extension.zip manifest.json main.
 | `neuraldeep-onboarding` | `manifest.json`, `main.js`, `style.css` |
 | `neuraldeep-stability` | `manifest.json`, `main.js`, `style.css` |
 | `wasm-ui` | `manifest.json`, `main.js`, `module.wasm` |
+| `hive-replay` | `manifest.json`, `main.js`, `style.css` |
 | `wasm-backend` | `manifest.json`, `backend.wasm` |
 | `debug-mode` | `manifest.json`, `debug.md` |
 | `scheduled-task` | `manifest.json`, `backend.wasm` |

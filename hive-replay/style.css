@@ -1,0 +1,583 @@
+/* Hive replay extension styles. Prefix hiveext- keeps clear of host classes.
+   Colours come from host theme tokens so the hive reads in every theme. */
+
+.hiveext-toggle {
+  width: 34px;
+  height: 30px;
+  flex: none;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  color: color-mix(in srgb, var(--text) 85%, transparent);
+  cursor: pointer;
+  font-size: 15px;
+  line-height: 1;
+  transition:
+    background 0.15s,
+    border-color 0.15s,
+    color 0.15s;
+}
+
+.hiveext-toggle:hover,
+.hiveext-toggle:focus-visible {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.hiveext {
+  padding: 4px 2px 10px;
+  color: var(--text);
+  font-family: inherit;
+}
+
+.hiveext-note {
+  margin: 8px 4px;
+  font-size: 12px;
+  color: color-mix(in srgb, var(--text) 58%, transparent);
+}
+
+.hiveext-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.hiveext-control {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: color-mix(in srgb, var(--text) 78%, transparent);
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.hiveext-control:hover:not(:disabled),
+.hiveext-control:focus-visible {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--coddy-blend-base, transparent));
+}
+
+.hiveext-control:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.hiveext-scrubber {
+  flex: 1 1 170px;
+  min-width: 120px;
+  height: 28px;
+  accent-color: var(--accent);
+}
+
+.hiveext-scrubber::-webkit-slider-thumb {
+  width: 14px;
+  height: 14px;
+}
+
+.hiveext-scrubber::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+}
+
+.hiveext-speed {
+  flex: none;
+  height: 28px;
+  padding: 0 4px;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--text) 16%, transparent);
+  background: transparent;
+  color: color-mix(in srgb, var(--text) 78%, transparent);
+  font: inherit;
+  font-size: 12px;
+}
+
+.hiveext-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 2px 0 0;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in srgb, var(--text) 58%, transparent);
+}
+
+.hiveext-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.hiveext-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: hiveext-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes hiveext-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.hiveext-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 4px;
+}
+
+.hiveext-hex {
+  fill: color-mix(in srgb, var(--text) 2%, transparent);
+  stroke: color-mix(in srgb, var(--text) 24%, transparent);
+  stroke-width: 1.1;
+  transition:
+    fill 0.3s ease,
+    stroke 0.3s ease;
+}
+
+.hiveext-hex.is-done {
+  fill: color-mix(in srgb, var(--coddy-todo-completed) 10%, transparent);
+  stroke: var(--coddy-todo-completed);
+}
+
+.hiveext-hex.is-larva {
+  stroke-dasharray: 5 4;
+  stroke: color-mix(in srgb, var(--text) 40%, transparent);
+  fill: color-mix(in srgb, var(--text) 5%, transparent);
+}
+
+.hiveext-hex.is-drone {
+  fill: color-mix(in srgb, #64748b 12%, transparent);
+}
+
+.hiveext-hex-root {
+  fill: color-mix(in srgb, var(--text) 2%, transparent);
+  stroke: var(--accent);
+  stroke-width: 1.6;
+}
+
+.hiveext-hex-progress {
+  fill: none;
+  stroke: var(--coddy-todo-completed);
+  stroke-width: 1.6;
+  pointer-events: none;
+}
+
+.hiveext-root-name {
+  fill: var(--text);
+  font-size: 6.8px;
+  font-weight: 600;
+}
+
+.hiveext-root-role {
+  fill: color-mix(in srgb, var(--text) 62%, transparent);
+  font-size: 5px;
+  font-weight: 600;
+}
+
+.hiveext-root-count {
+  fill: color-mix(in srgb, var(--text) 60%, transparent);
+  font-size: 5.4px;
+}
+
+.hiveext-flight-arc {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+.hiveext-flight-arc-peer {
+  stroke: #3e9bd8;
+}
+
+.hiveext-flight-arc-queued {
+  stroke-dasharray: 3 2;
+  opacity: 0.55;
+}
+
+.hiveext-flight-arrow {
+  fill: var(--accent);
+  pointer-events: none;
+}
+
+.hiveext-flight-arrow-peer {
+  fill: #3e9bd8;
+}
+
+.hiveext-flight-dot {
+  fill: var(--accent);
+  pointer-events: none;
+}
+
+.hiveext-flight-dot-peer {
+  fill: #3e9bd8;
+}
+
+.hiveext-bee {
+  --hiveext-bee: #e8a317;
+  transition: opacity 0.3s ease;
+}
+
+.hiveext-root {
+  --hiveext-bee: #e8a317;
+}
+
+.hiveext-bee-c1 {
+  --hiveext-bee: #43b347;
+}
+
+.hiveext-bee-c2 {
+  --hiveext-bee: #3e9bd8;
+}
+
+.hiveext-bee-c3 {
+  --hiveext-bee: #d6336c;
+}
+
+.hiveext-bee-c4 {
+  --hiveext-bee: #9b59d6;
+}
+
+.hiveext-bee-c5 {
+  --hiveext-bee: #e04b35;
+}
+
+.hiveext-bee-c6 {
+  --hiveext-bee: #14919b;
+}
+
+.hiveext-bee-c7 {
+  --hiveext-bee: #e56aa0;
+}
+
+.hiveext-bee.is-openable {
+  cursor: pointer;
+}
+
+.hiveext-bee.is-openable:hover .hiveext-bee-body {
+  stroke: var(--accent);
+  stroke-width: 1;
+}
+
+.hiveext-bee-wing {
+  fill: color-mix(in srgb, #bcd6f2 62%, transparent);
+  stroke: color-mix(in srgb, #6f93b8 75%, transparent);
+  stroke-width: 0.5;
+  opacity: 0.78;
+}
+
+.hiveext-bee-wing-back {
+  opacity: 0.55;
+}
+
+.hiveext-bee-body {
+  fill: var(--hiveext-bee);
+  stroke: color-mix(in srgb, var(--hiveext-bee) 65%, #2b2118);
+  stroke-width: 0.5;
+}
+
+.hiveext-bee-shade {
+  fill: color-mix(in srgb, var(--hiveext-bee) 55%, #33291d);
+  opacity: 0.6;
+}
+
+.hiveext-bee-tail {
+  fill: color-mix(in srgb, var(--hiveext-bee) 60%, #241d16);
+}
+
+.hiveext-bee-stripe {
+  fill: color-mix(in srgb, var(--hiveext-bee) 25%, #211a14);
+}
+
+.hiveext-bee-detail {
+  fill: #2b241e;
+}
+
+.hiveext-bee-eye {
+  fill: #211a14;
+}
+
+.hiveext-bee-eye-hi {
+  fill: #ffffff;
+  opacity: 0.9;
+}
+
+.hiveext-bee-antenna {
+  fill: none;
+  stroke: #2b241e;
+  stroke-width: 0.85;
+  stroke-linecap: round;
+}
+
+.hiveext-bee-antenna-tip {
+  fill: #2b241e;
+}
+
+.hiveext-bee-crown {
+  fill: #f2b544;
+  stroke: #b96a1e;
+  stroke-width: 0.4;
+}
+
+.hiveext-bee-crown-tip {
+  fill: #d64533;
+}
+
+/* Drones (Goal system runs): slate body, two big ringed eyes, no stinger. */
+.hiveext-drone-body {
+  fill: #93a5b5;
+  stroke: #2c3844;
+  stroke-width: 0.5;
+}
+
+.hiveext-drone-eye-ring {
+  fill: #ffffff;
+  opacity: 0.92;
+}
+
+.hiveext-drone-eye {
+  fill: #1d2329;
+}
+
+.hiveext-drone-eye-hi {
+  fill: #ffffff;
+  opacity: 0.85;
+}
+
+/* Larvae (planned, not hatched yet). */
+.hiveext-larva-body {
+  fill: #efe6cf;
+  stroke: #b8a67e;
+  stroke-width: 0.55;
+}
+
+.hiveext-larva-seg {
+  fill: none;
+  stroke: #c9b98d;
+  stroke-width: 0.7;
+  stroke-linecap: round;
+}
+
+.hiveext-larva-head {
+  fill: #8a6d3f;
+}
+
+.hiveext-bee.is-done {
+  opacity: 0.68;
+  filter: grayscale(0.72);
+}
+
+.hiveext-bee-wait {
+  fill: #ff9f0a;
+  stroke: var(--bg);
+  stroke-width: 0.4;
+}
+
+.hiveext-bee-label {
+  fill: color-mix(in srgb, var(--text) 62%, transparent);
+  font-size: 4.3px;
+}
+
+.hiveext-bee-label.is-larva {
+  fill: color-mix(in srgb, var(--text) 45%, transparent);
+  font-style: italic;
+}
+
+.hiveext-bee-role-label {
+  fill: var(--text);
+  font-size: 4px;
+  font-weight: 700;
+}
+
+.hiveext-bee.is-drone {
+  --hiveext-bee: #64748b;
+}
+
+.hiveext-event {
+  min-height: 34px;
+  margin-top: 6px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+
+.hiveext-event.is-empty {
+  min-height: 0;
+  padding: 0;
+  margin-top: 0;
+  background: transparent;
+}
+
+.hiveext-event-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.hiveext-event-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--text) 95%, transparent);
+}
+
+.hiveext-event-text {
+  margin: 3px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: color-mix(in srgb, var(--text) 75%, transparent);
+  overflow-wrap: anywhere;
+}
+
+.hiveext-event-open {
+  flex: none;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--text) 16%, transparent);
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.hiveext-legend {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 6px 12px;
+  margin: 0 0 6px;
+  padding: 0;
+  font-size: 11px;
+  color: color-mix(in srgb, var(--text) 62%, transparent);
+}
+
+.hiveext-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.hiveext-legend li[hidden] {
+  display: none;
+}
+
+.hiveext-legend-glyph {
+  flex: none;
+  width: 28px;
+  height: 21px;
+  overflow: visible;
+}
+
+.hiveext-legend-glyph.hiveext-bee-c0,
+.hiveext-legend-glyph .hiveext-bee-c0 {
+  --hiveext-bee: #e8a317;
+}
+
+.hiveext-drone-glyph {
+  --hiveext-bee: #64748b;
+}
+
+.hiveext-legend-peer {
+  flex: none;
+  width: 28px;
+  text-align: center;
+  color: #3e9bd8;
+  font-weight: 700;
+}
+
+.hiveext-legend-note {
+  margin: 0 0 6px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: color-mix(in srgb, var(--text) 55%, transparent);
+}
+
+.hiveext-legend-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #e8a317;
+}
+
+.hiveext-legend-dot.is-larva {
+  background: #efe6cf;
+  border: 1px solid #b8a67e;
+}
+
+.hiveext-legend-dot.is-drone {
+  background: #8a97a3;
+}
+
+.hiveext-legend-dot.is-done {
+  background: var(--coddy-todo-completed);
+  opacity: 0.55;
+}
+
+.hiveext-legend-dot.is-waiting {
+  background: #ff9f0a;
+}
+
+.hiveext-peer-note {
+  margin: 6px 0 0;
+  font-size: 11px;
+  color: color-mix(in srgb, var(--text) 55%, transparent);
+}
+
+.hiveext-done-cell-hex {
+  fill: color-mix(in srgb, var(--accent) 22%, transparent);
+  stroke: var(--accent);
+  stroke-width: 1.8;
+  stroke-dasharray: 4 3;
+}
+
+.hiveext-done-count {
+  fill: var(--text);
+  font-size: 15px;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.hiveext-done-label {
+  fill: color-mix(in srgb, var(--text) 68%, transparent);
+  font-size: 6.4px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.hiveext-jump {
+  max-width: 110px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hiveext-live-dot {
+    animation: none;
+  }
+
+  .hiveext-hex,
+  .hiveext-bee {
+    transition: none;
+  }
+}
