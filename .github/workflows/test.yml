@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           repository: coddy-project/coddy-agent
-          ref: 1ffc7c888ceb3b0638432ea356340434c305ac60 # API 3 SDK, coddy-agent#833
+          ref: 80e5a3b6d57b9b0054166b9c6eefd70412c0bc2a # API 3 SDK, coddy-agent#870
           persist-credentials: false
           path: coddy-agent
       - uses: actions/setup-go@v6

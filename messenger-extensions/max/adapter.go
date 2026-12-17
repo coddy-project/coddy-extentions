@@ -177,9 +177,29 @@ func (a *maxAdapter) Serve(ctx context.Context, client *messenger.Client) error 
 	}
 }
 
+func admitted(ctx context.Context, client *messenger.Client, peer messenger.Peer) (bool, error) {
+	ok, err := client.Admitted(ctx, peer)
+	// A refused host call (for example on a pre-admission host) says
+	// nothing about the sender. Keep the pending update for a retry.
+	if err != nil && permanentUpdateError(err) {
+		return false, fmt.Errorf("MAX could not check channel.admitted: %v", err)
+	}
+	return ok, err
+}
+
 func (a *maxAdapter) handleUpdate(ctx context.Context, client *messenger.Client, update maxUpdate) error {
 	if update.UpdateType == "message_callback" {
 		return a.handleCallback(ctx, client, update)
+	}
+	if update.UpdateType == "bot_started" {
+		if update.User == nil || update.User.UserID == 0 || update.User.IsBot {
+			return errMalformedUpdate
+		}
+		peer := a.peer(*update.User, update.ChatID, "dialog")
+		if ok, err := admitted(ctx, client, peer); err != nil || !ok {
+			return err
+		}
+		return a.command(ctx, client, peer, fmt.Sprintf("start:%d:%d", update.ChatID, update.Timestamp), "start", "")
 	}
 	if update.UpdateType != "message_created" {
 		return nil
@@ -205,10 +225,19 @@ func (a *maxAdapter) handleUpdate(ctx context.Context, client *messenger.Client,
 	if key == "" {
 		key = fmt.Sprintf("%d:%d:%d", message.Recipient.ChatID, message.Sender.UserID, message.Timestamp)
 	}
-	if name, arguments, ok := maxCommand(message.Body.Text); ok {
-		if name == "stop" && arguments == "" {
-			return client.StopMessage(ctx, peer, key)
-		}
+	name, arguments, command := maxCommand(message.Body.Text)
+	if command && name == "stop" && arguments == "" {
+		// Stop checks admission itself and must not wait on storage.
+		return client.StopMessage(ctx, peer, key)
+	}
+	if ok, err := admitted(ctx, client, peer); err != nil || !ok {
+		return err
+	}
+	if !peer.IsGroup && message.Recipient.ChatID != 0 {
+		// Typing is best effort. A full KV store must not block a turn.
+		_ = rememberDialog(ctx, client, peer.UserID, message.Recipient.ChatID)
+	}
+	if command {
 		return a.command(ctx, client, peer, key, name, arguments)
 	}
 	if handled, err := a.answerCustom(ctx, client, peer, message.Body.Text); handled || err != nil {
@@ -254,6 +283,19 @@ func (a *maxAdapter) handleCallback(ctx context.Context, client *messenger.Clien
 	if len(update.Message) != 0 && json.Unmarshal(update.Message, &message) != nil {
 		return a.ackCallback(ctx, client, callback.CallbackID)
 	}
+	if message.Recipient.ChatID == 0 {
+		message.Recipient.ChatID = update.ChatID
+	}
+	if strings.HasPrefix(callback.Payload, "page:") || strings.HasPrefix(callback.Payload, "history:") {
+		// Editing a shared message under direct-message permissions can
+		// expose private titles. Require the original menu and its recipient.
+		if message.Recipient.ChatType == "" || message.Body.Mid == "" ||
+			(update.MessageID != "" && update.MessageID != message.Body.Mid) ||
+			(update.ChatID != 0 && update.ChatID != message.Recipient.ChatID) {
+			return a.ackCallback(ctx, client, callback.CallbackID)
+		}
+		update.MessageID = message.Body.Mid
+	}
 	peer := a.peer(callback.User, message.Recipient.ChatID, message.Recipient.ChatType)
 	if peer.UserID == "0" && update.User != nil {
 		peer = a.peer(*update.User, message.Recipient.ChatID, message.Recipient.ChatType)
@@ -271,6 +313,9 @@ func (a *maxAdapter) ackCallback(ctx context.Context, client *messenger.Client, 
 }
 
 func (a *maxAdapter) applyCallback(ctx context.Context, client *messenger.Client, update maxUpdate, peer messenger.Peer, callbackID, payload string) error {
+	if ok, err := admitted(ctx, client, peer); err != nil || !ok {
+		return err
+	}
 	action, rest, _ := strings.Cut(payload, ":")
 	id, value, ok := strings.Cut(rest, ":")
 	if !ok || id == "" {
@@ -278,7 +323,14 @@ func (a *maxAdapter) applyCallback(ctx context.Context, client *messenger.Client
 	}
 	switch action {
 	case "command":
+		if (id != "model" && id != "resume") || value == "" {
+			return errMalformedUpdate
+		}
 		return a.command(ctx, client, peer, callbackID, id, value)
+	case "history":
+		return a.historyPage(ctx, client, peer, update.MessageID, callbackID, id, value)
+	case "page":
+		return a.changePage(ctx, client, peer, update.MessageID, callbackID, id, value)
 	case "step":
 		return a.showStepDetails(ctx, client, update, id, value)
 	case "ask":
@@ -305,42 +357,6 @@ func maxCommand(text string) (string, string, bool) {
 	}
 	arguments := strings.TrimSpace(strings.TrimPrefix(text, fields[0]))
 	return name, arguments, true
-}
-
-func (a *maxAdapter) command(ctx context.Context, client *messenger.Client, peer messenger.Peer, key, name, arguments string) error {
-	result, err := client.Command(ctx, messenger.CommandRequest{Peer: peer, Message: messenger.CommandMessage{Key: key, Name: name, Arguments: arguments}})
-	if err != nil {
-		return err
-	}
-	if result.Kind == "options" {
-		return a.sendCommandOptions(ctx, client, peer, result)
-	}
-	if result.Text == "" {
-		return nil
-	}
-	_, err = a.Send(ctx, client, messenger.SendRequest{Peer: peer, Key: key, Text: result.Text, Format: result.Format})
-	return err
-}
-
-func (a *maxAdapter) sendCommandOptions(ctx context.Context, client *messenger.Client, peer messenger.Peer, result messenger.CommandResult) error {
-	rows := make([][]map[string]string, 0, (len(result.Options)+2)/3)
-	row := []map[string]string{}
-	for _, option := range result.Options {
-		row = append(row, map[string]string{"type": "callback", "text": clipMAXText(option.Label, 128), "payload": "command:" + result.Name + ":" + option.ID})
-		if len(row) == 3 {
-			rows = append(rows, row)
-			row = nil
-		}
-	}
-	if len(row) > 0 {
-		rows = append(rows, row)
-	}
-	body := map[string]any{
-		"text":        result.Text,
-		"attachments": []any{map[string]any{"type": "inline_keyboard", "payload": map[string]any{"buttons": rows}}},
-	}
-	_, err := a.sendMessage(ctx, client, peer, "", body)
-	return err
 }
 
 func maxCustomKey(peer messenger.Peer) string {
@@ -428,15 +444,6 @@ func (a *maxAdapter) Edit(ctx context.Context, client *messenger.Client, request
 		body["format"] = format
 	}
 	return wire.JSON(ctx, client, "PUT", a.base+"/messages?"+query.Encode(), maxAuth(), body, nil)
-}
-
-func (a *maxAdapter) Typing(ctx context.Context, client *messenger.Client, conversation string, active bool) error {
-	if !active || !strings.HasPrefix(conversation, "chat:") {
-		return nil
-	}
-	a.init(client)
-	chatID := strings.TrimPrefix(conversation, "chat:")
-	return wire.JSON(ctx, client, "POST", a.base+"/chats/"+url.PathEscape(chatID)+"/actions", maxAuth(), map[string]string{"action": "typing_on"}, nil)
 }
 
 func (a *maxAdapter) Ask(ctx context.Context, client *messenger.Client, request messenger.AskRequest) error {
