@@ -46,3 +46,31 @@ jobs:
       - name: Install ZIPs and exercise the WASM ABI against Coddy
         working-directory: coddy-extentions
         run: bash messenger-extensions/test-packages.sh
+
+  api-v4:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          path: coddy-extentions
+      - uses: actions/checkout@v5
+        with:
+          repository: coddy-project/coddy-agent
+          ref: fe1953e5586bac631162f9ade4b525178b0d9abd # API 4 SDK, coddy-agent#887
+          persist-credentials: false
+          path: coddy-agent
+      - uses: actions/setup-go@v6
+        with:
+          cache: false
+          go-version-file: coddy-agent/go.mod
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Test and package the API 4 extensions
+        working-directory: coddy-extentions
+        run: |
+          node --test api-v4/examples.node.mjs
+          go -C api-v4 test -race ./...
+          python3 api-v4/build.py
+          python3 api-v4/test-packages.py
