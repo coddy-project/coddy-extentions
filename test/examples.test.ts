@@ -396,6 +396,36 @@ test("turn navigator merges overlapping pages and dedupes by turn", () => {
   expect(merged.map((t) => t.preview)).toEqual(["First", "Second", "Third"]);
 });
 
+test("turn navigator compacts the rail track and fits it to the available room", () => {
+  expect(turnNavigator.railTrackHeight(8, 600)).toBe(192);
+  expect(turnNavigator.railTrackHeight(16, 600)).toBe(320);
+  expect(turnNavigator.railTrackHeight(1, 600)).toBe(96);
+  expect(turnNavigator.railTrackHeight(40, 600)).toBe(360);
+  expect(turnNavigator.railTrackHeight(16, 150)).toBe(114);
+  expect(turnNavigator.railTrackHeight(8, undefined)).toBe(192);
+});
+
+test("turn navigator keeps single ticks for short chats and groups dense rails", () => {
+  const make = (n) =>
+    Array.from({ length: n }, (_, i) => ({ turn: i + 1, messageIndex: i * 2 }));
+  const short = turnNavigator.railTickGroups(make(8), 16, 192);
+  expect(short).toHaveLength(8);
+  expect(short.every((g) => g.count === 1)).toBe(true);
+  expect(short[3]).toMatchObject({ start: 3, end: 4, count: 1 });
+  expect(short[3].fraction).toBeCloseTo(6 / 16);
+  const dense = turnNavigator.railTickGroups(make(500), 1000, 360);
+  expect(dense).toHaveLength(40);
+  expect(dense[0].start).toBe(0);
+  expect(dense[dense.length - 1].end).toBe(500);
+  for (let i = 1; i < dense.length; i++) {
+    expect(dense[i].start).toBe(dense[i - 1].end);
+    expect(dense[i].count).toBeGreaterThan(1);
+  }
+  expect(turnNavigator.railTickGroups(make(1), 1, 96)).toMatchObject([
+    { start: 0, end: 1, count: 1 },
+  ]);
+});
+
 test("turn navigator rail fractions and tick cells stay inside the track", () => {
   const turns = [
     { messageIndex: 0 },

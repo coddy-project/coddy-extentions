@@ -368,8 +368,15 @@
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  width: 24px;
-  pointer-events: none;
+  width: 32px;
+  padding: 5px 3px 6px;
+  border: 1px solid var(--coddy-glass-panel-border, color-mix(in srgb, var(--text) 12%, transparent));
+  border-radius: 16px;
+  background: var(--coddy-glass-panel-bg, color-mix(in srgb, var(--bg, #0e1218) 86%, transparent));
+  box-shadow: var(--coddy-glass-panel-shadow, 0 10px 26px rgba(0, 0, 0, 0.28));
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  pointer-events: auto;
 }
 
 .tn-rail[hidden] {
@@ -378,32 +385,28 @@
 
 .tn-chip {
   flex: none;
-  padding: 2px 6px;
-  border: 1px solid var(--coddy-glass-panel-border, color-mix(in srgb, var(--text) 12%, transparent));
-  border-radius: 999px;
-  background: var(--coddy-glass-panel-bg, color-mix(in srgb, var(--bg, #0e1218) 86%, transparent));
-  box-shadow: var(--coddy-glass-panel-shadow, 0 10px 26px rgba(0, 0, 0, 0.28));
-  color: color-mix(in srgb, var(--text) 68%, transparent);
+  padding: 0 2px;
+  color: color-mix(in srgb, var(--text) 72%, transparent);
   font-size: 10px;
+  font-weight: 600;
   line-height: 1.25;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   pointer-events: none;
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
+  user-select: none;
 }
 
 .tn-track {
   position: relative;
-  flex: 1;
+  flex: none;
   width: 100%;
-  min-height: 0;
+  height: var(--tn-track-height, 192px);
 }
 
 .tn-tick {
   position: absolute;
   left: 0;
-  width: 24px;
+  width: 100%;
   padding: 0;
   border: 0;
   background: transparent;
@@ -543,7 +546,7 @@
 /* Keep the turn column clear of the rail when the transcript has no margin
    left of it (the phone shells). Applied only while the rail is on screen. */
 html.tn-overlap .messages-inner {
-  padding-right: 34px;
+  padding-right: 42px;
 }
 
 /* ---------- jump flash on the host's prompt row ---------- */

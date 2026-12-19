@@ -6,9 +6,16 @@ const PAGE_LIMIT = 1000;
 const MAX_PAGES = 5;
 const LANDING_GAP = 12;
 const FLASH_MS = 1200;
-const MAX_EARLIER_STEPS = 120;
-const MAX_EARLIER_MS = 15000;
+const MAX_EARLIER_STEPS = 1000;
+const MAX_EARLIER_MS = 25000;
 const TRANSCRIPT_BOTTOM_BAND_PX = 80;
+const RAIL_WIDTH = 32;
+const RAIL_CHROME_HEIGHT = 36;
+const RAIL_MIN_TRACK = 96;
+const RAIL_BASE_TRACK = 64;
+const RAIL_PER_TURN = 16;
+const RAIL_MAX_TRACK = 360;
+const RAIL_MIN_PITCH = 9;
 
 const GLYPHS = {
   question: "?",
@@ -36,6 +43,7 @@ const MESSAGES = {
     goalTurn: "Goal turn",
     turn: "Turn",
     landed: "Turn {n} of {total}. {preview}",
+    groupRange: "Turns {from}–{to} of {total}",
     jumpFailed: "Could not open that turn.",
     "mark.question": "question",
     "mark.permission": "permission request",
@@ -58,6 +66,7 @@ const MESSAGES = {
     goalTurn: "Ход цели",
     turn: "Ход",
     landed: "Ход {n} из {total}. {preview}",
+    groupRange: "Ходы {from}–{to} из {total}",
     jumpFailed: "Не удалось открыть этот ход.",
     "mark.question": "вопрос",
     "mark.permission": "запрос разрешения",
@@ -243,6 +252,48 @@ export function tickCells(fractions, trackHeight) {
   });
 }
 
+/** Groups turns into rail ticks that fit the track: one tick per turn while
+ *  every hit cell keeps at least RAIL_MIN_PITCH, and contiguous ranges of
+ *  turns once a chat has hundreds, so dense rails stay readable and each
+ *  tick still owns a usable hit cell. */
+export function railTickGroups(turns, totalMessages, trackHeight) {
+  const list = Array.isArray(turns) ? turns : [];
+  if (!list.length) return [];
+  const fractions = railFractions(list, totalMessages);
+  const height = Math.max(1, Number(trackHeight) || 0);
+  const maxGroups = Math.max(1, Math.floor(height / RAIL_MIN_PITCH));
+  const groupCount = Math.max(1, Math.min(list.length, maxGroups));
+  const groups = [];
+  for (let g = 0; g < groupCount; g++) {
+    const start = Math.floor((g * list.length) / groupCount);
+    const end = Math.floor(((g + 1) * list.length) / groupCount);
+    if (end <= start) continue;
+    groups.push({
+      start,
+      end,
+      count: end - start,
+      fraction: (fractions[start] + fractions[end - 1]) / 2,
+    });
+  }
+  return groups;
+}
+
+/** Compact rail track height: grows with the turn count so a short chat gets
+ *  a small panel, caps so a long one never spans the whole viewport, and
+ *  shrinks to the room left between the header and the composer. */
+export function railTrackHeight(turnCount, availableHeight) {
+  const count = Math.max(0, Math.floor(Number(turnCount) || 0));
+  const preferred = Math.min(
+    RAIL_MAX_TRACK,
+    Math.max(RAIL_MIN_TRACK, RAIL_BASE_TRACK + count * RAIL_PER_TURN),
+  );
+  const available = Number.isFinite(Number(availableHeight))
+    ? Number(availableHeight)
+    : preferred + RAIL_CHROME_HEIGHT;
+  const room = Math.max(80, available - RAIL_CHROME_HEIGHT);
+  return Math.round(Math.min(preferred, room));
+}
+
 /** The direction of an Alt+Arrow key, or null for any other combination. */
 export function hotkeyDirection(event) {
   if (!event) return null;
@@ -314,6 +365,8 @@ export function activate(coddy) {
 
   let outlineRowEls = new Map();
   let railTickEls = [];
+  let railGroups = [];
+  let railGroupKey = "";
   let outlineToken = 0;
   let announceTimer = null;
 
@@ -564,6 +617,20 @@ export function activate(coddy) {
     return list ? list.querySelectorAll("[data-row-id]").length : 0;
   }
 
+  function rowSignature() {
+    const list = messagesInner();
+    if (!list) return "0::";
+    const rows = list.querySelectorAll("[data-row-id]");
+    if (!rows.length) return "0::";
+    return (
+      rows.length +
+      ":" +
+      (rows[0].getAttribute("data-row-id") || "") +
+      ":" +
+      (rows[rows.length - 1].getAttribute("data-row-id") || "")
+    );
+  }
+
   /* ---- outline data ---- */
 
   async function fetchOutline(sessionId, signal) {
@@ -764,7 +831,7 @@ export function activate(coddy) {
     const turns = turnsList();
     if (!turns.length) return null;
     const info = scrollInfo();
-    if (info.max > 0 && info.top >= info.max - TRANSCRIPT_BOTTOM_BAND_PX) {
+    if (info.top >= info.max - TRANSCRIPT_BOTTOM_BAND_PX) {
       return turns[turns.length - 1];
     }
     const ordinal = readingTurnOrdinal();
@@ -792,8 +859,14 @@ export function activate(coddy) {
     const index = turns.findIndex((e) => e.rowId === entry.rowId);
     railChip.textContent =
       (index >= 0 ? index + 1 : "—") + " / " + turns.length;
+    const currentGroup =
+      index >= 0
+        ? railGroups.findIndex(
+            (group) => index >= group.start && index < group.end,
+          )
+        : -1;
     railTickEls.forEach((btn, i) => {
-      btn.classList.toggle("is-current", i === index);
+      btn.classList.toggle("is-current", i === currentGroup);
     });
     outlineRowEls.forEach((row, rowId) => {
       const current = rowId === entry.rowId;
@@ -1096,6 +1169,8 @@ export function activate(coddy) {
     const turns = turnsList();
     railTrack.textContent = "";
     railTickEls = [];
+    railGroups = [];
+    railGroupKey = "";
     hideRailTip();
     if (!state.outline || !turns.length) {
       state.turnFractions = [];
@@ -1104,16 +1179,47 @@ export function activate(coddy) {
       return;
     }
     state.turnFractions = railFractions(turns, state.outline.totalMessages);
-    turns.forEach((entry, index) => {
-      const marks = marksFor(entry, index);
+    state.geoKey = "";
+    syncRailGeometry();
+    updateCurrentTurn(true);
+  }
+
+  function railGroupMarks(group, turns) {
+    const marks = [];
+    for (let i = group.start; i < group.end; i++) {
+      const entry = turns[i];
+      if (!entry) continue;
+      for (const mark of marksFor(entry, i)) {
+        if (!marks.includes(mark)) marks.push(mark);
+      }
+    }
+    return marks;
+  }
+
+  function buildRailTicks(groups, turns) {
+    railTrack.textContent = "";
+    railTickEls = [];
+    groups.forEach((group, groupIndex) => {
+      const first = turns[group.start];
+      const last = turns[group.end - 1];
+      const marks = railGroupMarks(group, turns);
+      group.marks = marks;
       const primary = primaryMark(marks);
       const btn = doc.createElement("button");
       btn.type = "button";
-      btn.className = "tn-tick" + (primary ? " has-mark mark-" + primary : "");
+      btn.className =
+        "tn-tick" +
+        (primary ? " has-mark mark-" + primary : "") +
+        (group.count > 1 ? " is-grouped" : "");
       btn.tabIndex = -1;
-      btn.dataset.rowId = entry.rowId;
-      btn.dataset.turn = String(entry.turn);
-      btn.dataset.testid = "turnnav-tick-" + entry.turn;
+      btn.dataset.rowId = first.rowId;
+      btn.dataset.turn = String(first.turn);
+      if (group.count > 1) {
+        btn.dataset.turnEnd = String(last.turn);
+        btn.dataset.testid = "turnnav-tick-" + first.turn + "-" + last.turn;
+      } else {
+        btn.dataset.testid = "turnnav-tick-" + first.turn;
+      }
       const bar = node("span", "tn-tick-bar");
       bar.setAttribute("aria-hidden", "true");
       btn.append(bar);
@@ -1123,7 +1229,7 @@ export function activate(coddy) {
         btn.append(dot);
       }
       btn.addEventListener("pointerenter", (event) => {
-        if (event.pointerType === "mouse") showRailTip(entry, index, btn);
+        if (event.pointerType === "mouse") showRailTip(groupIndex, btn);
       });
       btn.addEventListener("pointerleave", hideRailTip);
       btn.addEventListener("mousedown", (event) => {
@@ -1132,14 +1238,11 @@ export function activate(coddy) {
       btn.addEventListener("click", (event) => {
         event.stopPropagation();
         hideRailTip();
-        chooseTurn(entry);
+        chooseTurn(first);
       });
       railTrack.append(btn);
       railTickEls.push(btn);
     });
-    state.geoKey = "";
-    syncRailGeometry();
-    updateCurrentTurn(true);
   }
 
   function railGeometry() {
@@ -1173,14 +1276,17 @@ export function activate(coddy) {
       bottom = Math.min(bottomTop, win.innerHeight) - 6;
       right = 8 + scrollbarWidth;
     }
-    if (bottom - top < 60) return null;
+    const available = bottom - top;
+    if (available < RAIL_CHROME_HEIGHT + 80) return null;
+    const trackHeight = railTrackHeight(turnsList().length, available);
     const innerRight = inner.getBoundingClientRect().right;
     const availableRight = win.innerWidth - innerRight;
     return {
       top: Math.round(top),
       bottom: Math.round(bottom),
       right: Math.round(right),
-      overlap: availableRight < right + 24 + 8,
+      trackHeight,
+      overlap: availableRight < right + RAIL_WIDTH + 8,
     };
   }
 
@@ -1191,6 +1297,7 @@ export function activate(coddy) {
           geo.top,
           geo.bottom,
           geo.right,
+          geo.trackHeight,
           geo.overlap ? 1 : 0,
           turnsList().length,
           win.innerHeight,
@@ -1207,8 +1314,9 @@ export function activate(coddy) {
     }
     railRoot.hidden = false;
     railRoot.style.top = geo.top + "px";
-    railRoot.style.bottom = win.innerHeight - geo.bottom + "px";
     railRoot.style.right = geo.right + "px";
+    railRoot.style.removeProperty("bottom");
+    railRoot.style.setProperty("--tn-track-height", geo.trackHeight + "px");
     doc.documentElement.classList.toggle("tn-overlap", geo.overlap);
     positionRailTicks();
   }
@@ -1217,11 +1325,19 @@ export function activate(coddy) {
     const turns = turnsList();
     const height = railTrack.clientHeight;
     if (!height || !turns.length) return;
-    const fractions =
-      state.turnFractions.length === turns.length
-        ? state.turnFractions
-        : railFractions(turns, state.outline ? state.outline.totalMessages : 0);
-    const cells = tickCells(fractions, height);
+    const total = state.outline ? state.outline.totalMessages : 0;
+    const groups = railTickGroups(turns, total, height);
+    const groupKey = [height, turns.length, total].join("|");
+    if (groupKey !== railGroupKey) {
+      railGroupKey = groupKey;
+      railGroups = groups;
+      buildRailTicks(groups, turns);
+      updateCurrentTurn(true);
+    }
+    const cells = tickCells(
+      groups.map((group) => group.fraction),
+      height,
+    );
     cells.forEach((cell, index) => {
       const btn = railTickEls[index];
       if (!btn) return;
@@ -1234,16 +1350,26 @@ export function activate(coddy) {
     });
   }
 
-  function showRailTip(entry, index, btn) {
+  function showRailTip(groupIndex, btn) {
     if (state.menuOpen || railRoot.hidden) return;
+    const turns = turnsList();
+    const group = railGroups[groupIndex];
+    if (!group || !turns.length) return;
+    const first = turns[group.start];
+    const marks = group.marks || railGroupMarks(group, turns);
     railTip.textContent = "";
     const headText =
-      t("turn") + " " + (index + 1) + (entry.time ? " · " + entry.time : "");
+      group.count === 1
+        ? t("turn") + " " + (group.start + 1) + (first.time ? " · " + first.time : "")
+        : t("groupRange", {
+            from: group.start + 1,
+            to: group.end,
+            total: turns.length,
+          });
     railTip.append(
       node("div", "tn-tip-head", headText),
-      node("div", "tn-tip-prompt", displayPreview(entry)),
+      node("div", "tn-tip-prompt", displayPreview(first)),
     );
-    const marks = marksFor(entry, index);
     if (marks.length) {
       railTip.append(
         node("div", "tn-tip-mark mark-" + marks[0], marks.map(markWord).join(", ")),
@@ -1280,6 +1406,12 @@ export function activate(coddy) {
     } else {
       win.scrollBy(0, delta);
     }
+  }
+
+  function scrollToTopNow() {
+    const info = scrollInfo();
+    if (info.el) info.el.scrollTop = 0;
+    else win.scrollTo(0, 0);
   }
 
   function scrollRowToLanding(row) {
@@ -1332,25 +1464,28 @@ export function activate(coddy) {
     }, 0);
   }
 
-  function waitForChange(beforeCount, beforeState, seq, timeout, navGen) {
+  function waitForChange(beforeRows, beforeState, seq, timeout, navGen) {
     return new Promise((resolve) => {
       const started = Date.now();
       const poll = () => {
         if (
           state.jumpSeq !== seq ||
           state.disposed ||
-          state.navGeneration !== navGen ||
-          Date.now() - started >= timeout
+          state.navGeneration !== navGen
         ) {
-          resolve();
+          resolve(false);
+          return;
+        }
+        if (Date.now() - started >= timeout) {
+          resolve(false);
           return;
         }
         const control = doc.querySelector('[data-testid="transcript-earlier"]');
         const nowState = control
           ? control.getAttribute("data-state") || "none"
           : "none";
-        if (rowCount() !== beforeCount || nowState !== beforeState) {
-          resolve();
+        if (rowSignature() !== beforeRows || nowState !== beforeState) {
+          resolve(true);
           return;
         }
         setTimeout(poll, 16);
@@ -1377,9 +1512,18 @@ export function activate(coddy) {
         if (stale()) return false;
         if (findRow(rowId)) return true;
       }
+      return false;
     }
+    // An older row: keep the viewport at the top while the window grows up, or
+    // the host trims the newly added rows away once it reaches its row cap.
+    scrollToTopNow();
+    await nextFrame();
+    await nextFrame();
+    if (stale()) return false;
+    if (findRow(rowId)) return true;
     let clicks = 0;
     let quiet = 0;
+    let noProgress = 0;
     const started = Date.now();
     while (clicks < MAX_EARLIER_STEPS && Date.now() - started <= MAX_EARLIER_MS) {
       if (stale()) return false;
@@ -1394,10 +1538,24 @@ export function activate(coddy) {
         : null;
       if (button && !button.disabled) {
         clicks += 1;
-        const beforeCount = rowCount();
+        scrollToTopNow();
+        const beforeRows = rowSignature();
         button.click();
-        await waitForChange(beforeCount, controlState, seq, 250, navGen);
-        quiet = 0;
+        const changed = await waitForChange(
+          beforeRows,
+          controlState,
+          seq,
+          250,
+          navGen,
+        );
+        if (changed) {
+          noProgress = 0;
+          quiet = 0;
+        } else {
+          noProgress += 1;
+          if (noProgress >= 4) break;
+        }
+        await nextFrame();
         continue;
       }
       if (controlState === "loading") {
@@ -1407,7 +1565,7 @@ export function activate(coddy) {
       }
       await sleep(60);
       quiet += 1;
-      if (quiet >= 6) break;
+      if (quiet >= 8) break;
     }
     return !!findRow(rowId);
   }
@@ -1780,6 +1938,8 @@ export function activate(coddy) {
     hideRailTip();
     outlineRowEls = new Map();
     railTickEls = [];
+    railGroups = [];
+    railGroupKey = "";
     railTrack.textContent = "";
     railChip.textContent = "";
     updateToggle();
