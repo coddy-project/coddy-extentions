@@ -7,6 +7,8 @@ const MAX_PAGES = 5;
 const LANDING_GAP = 12;
 const FLASH_MS = 1200;
 const MAX_EARLIER_STEPS = 120;
+const MAX_EARLIER_MS = 15000;
+const TRANSCRIPT_BOTTOM_BAND_PX = 80;
 
 const GLYPHS = {
   question: "?",
@@ -180,7 +182,13 @@ export function turnsFromPage(messages, window) {
     }
     if (open && role === "assistant") {
       const plan = message.plan_document;
-      if (plan && typeof plan === "object" && !Array.isArray(plan)) {
+      if (
+        plan &&
+        typeof plan === "object" &&
+        !Array.isArray(plan) &&
+        typeof plan.slug === "string" &&
+        plan.slug.trim() !== ""
+      ) {
         if (!open.marks.includes("plan")) open.marks.push("plan");
       }
     }
@@ -294,6 +302,7 @@ export function activate(coddy) {
     pendingSig: null,
     stepping: false,
     pendingStep: null,
+    stepToken: 0,
     disposed: false,
     refreshQueued: false,
     navGeneration: 0,
@@ -306,6 +315,7 @@ export function activate(coddy) {
   let outlineRowEls = new Map();
   let railTickEls = [];
   let outlineToken = 0;
+  let announceTimer = null;
 
   function node(tag, className, text) {
     const el = doc.createElement(tag);
@@ -754,7 +764,9 @@ export function activate(coddy) {
     const turns = turnsList();
     if (!turns.length) return null;
     const info = scrollInfo();
-    if (info.max > 0 && info.top >= info.max - 1) return turns[turns.length - 1];
+    if (info.max > 0 && info.top >= info.max - TRANSCRIPT_BOTTOM_BAND_PX) {
+      return turns[turns.length - 1];
+    }
     const ordinal = readingTurnOrdinal();
     if (ordinal === null) return null;
     let best = null;
@@ -1141,19 +1153,25 @@ export function activate(coddy) {
       ? bottomEl.getBoundingClientRect().top
       : win.innerHeight;
     const scrolling = getScroller();
+    const scrollbarWidth = scrolling
+      ? Math.max(0, scrolling.offsetWidth - scrolling.clientWidth)
+      : Math.max(
+          0,
+          win.innerWidth -
+            (doc.documentElement ? doc.documentElement.clientWidth : win.innerWidth),
+        );
     let top;
     let bottom;
     let right;
-    const sr = sc.getBoundingClientRect();
     if (scrolling) {
       const rect = scrolling.getBoundingClientRect();
       top = Math.max(rect.top, headerBottom) + 6;
       bottom = Math.min(rect.bottom, bottomTop) - 6;
-      right = Math.max(6, win.innerWidth - rect.right + 8);
+      right = Math.max(6, win.innerWidth - rect.right + 8) + scrollbarWidth;
     } else {
       top = Math.max(headerBottom, 6) + 6;
       bottom = Math.min(bottomTop, win.innerHeight) - 6;
-      right = 8;
+      right = 8 + scrollbarWidth;
     }
     if (bottom - top < 60) return null;
     const innerRight = inner.getBoundingClientRect().right;
@@ -1162,7 +1180,7 @@ export function activate(coddy) {
       top: Math.round(top),
       bottom: Math.round(bottom),
       right: Math.round(right),
-      overlap: availableRight < 40,
+      overlap: availableRight < right + 24 + 8,
     };
   }
 
@@ -1181,9 +1199,9 @@ export function activate(coddy) {
       : "hidden";
     if (sig === state.geoKey) return;
     state.geoKey = sig;
+    hideRailTip();
     if (!geo) {
       if (!railRoot.hidden) railRoot.hidden = true;
-      hideRailTip();
       doc.documentElement.classList.remove("tn-overlap");
       return;
     }
@@ -1299,18 +1317,29 @@ export function activate(coddy) {
     const index = turns.findIndex((e) => e.rowId === entry.rowId);
     const n = index >= 0 ? index + 1 : turns.length;
     const preview = displayPreview(entry);
-    const snippet = preview.length > 60 ? preview.slice(0, 59).trimEnd() + "…" : preview;
+    const snippet =
+      preview.length > 60 ? preview.slice(0, 59).trimEnd() + "…" : preview;
+    const message = t("landed", {
+      n,
+      total: turns.length,
+      preview: snippet,
+    });
     live.textContent = "";
-    live.textContent = t("landed", { n, total: turns.length, preview: snippet });
+    if (announceTimer !== null) clearTimeout(announceTimer);
+    announceTimer = setTimeout(() => {
+      announceTimer = null;
+      if (!state.disposed) live.textContent = message;
+    }, 0);
   }
 
-  function waitForChange(beforeCount, beforeState, seq, timeout) {
+  function waitForChange(beforeCount, beforeState, seq, timeout, navGen) {
     return new Promise((resolve) => {
       const started = Date.now();
       const poll = () => {
         if (
           state.jumpSeq !== seq ||
           state.disposed ||
+          state.navGeneration !== navGen ||
           Date.now() - started >= timeout
         ) {
           resolve();
@@ -1333,35 +1362,45 @@ export function activate(coddy) {
   async function revealRowForJump(entry, seq, navGen) {
     const rowId = entry.rowId;
     if (findRow(rowId)) return true;
+    const stale = () =>
+      state.jumpSeq !== seq ||
+      state.disposed ||
+      state.navGeneration !== navGen;
     const range = renderedTurnRange();
-    const needsTail =
-      range.max === null || entry.turn > range.max;
+    const needsTail = range.max !== null && entry.turn > range.max;
     if (needsTail) {
       const bottomBtn = doc.querySelector(".chat-scroll-bottom");
-      if (bottomBtn) bottomBtn.click();
+      if (bottomBtn && !bottomBtn.inert) bottomBtn.click();
       else scrollToEnd();
-      await nextFrame();
-      await nextFrame();
-      if (state.jumpSeq !== seq || state.disposed || state.navGeneration !== navGen) return false;
-      if (findRow(rowId)) return true;
+      for (let frame = 0; frame < 8; frame++) {
+        await nextFrame();
+        if (stale()) return false;
+        if (findRow(rowId)) return true;
+      }
     }
+    let clicks = 0;
     let quiet = 0;
-    for (let step = 0; step < MAX_EARLIER_STEPS; step++) {
-      if (state.jumpSeq !== seq || state.disposed || state.navGeneration !== navGen) return false;
+    const started = Date.now();
+    while (clicks < MAX_EARLIER_STEPS && Date.now() - started <= MAX_EARLIER_MS) {
+      if (stale()) return false;
       if (findRow(rowId)) return true;
       const control = doc.querySelector('[data-testid="transcript-earlier"]');
+      const controlState = control
+        ? control.getAttribute("data-state") || "none"
+        : "none";
+      if (controlState === "error") break;
       const button = control
         ? control.querySelector(".transcript-earlier-button")
         : null;
       if (button && !button.disabled) {
+        clicks += 1;
         const beforeCount = rowCount();
-        const beforeState = control.getAttribute("data-state") || "none";
         button.click();
-        await waitForChange(beforeCount, beforeState, seq, 250);
+        await waitForChange(beforeCount, controlState, seq, 250, navGen);
         quiet = 0;
         continue;
       }
-      if (control && control.getAttribute("data-state") === "loading") {
+      if (controlState === "loading") {
         await sleep(50);
         quiet = 0;
         continue;
@@ -1386,6 +1425,10 @@ export function activate(coddy) {
     const found = await revealRowForJump(entry, seq, navGeneration);
     if (aborted()) return;
     if (!found) {
+      if (announceTimer !== null) {
+        clearTimeout(announceTimer);
+        announceTimer = null;
+      }
       live.textContent = t("jumpFailed");
       if (!toggle.hidden) {
         try {
@@ -1415,6 +1458,10 @@ export function activate(coddy) {
       }
       row.setAttribute("tabindex", "-1");
       row.focus({ preventScroll: true });
+      row.addEventListener("blur", () => restoreRowTabindex(row), {
+        once: true,
+        signal: lifetime.signal,
+      });
     } catch {
       /* a row that refuses focus still scrolls and flashes */
     }
@@ -1468,22 +1515,45 @@ export function activate(coddy) {
     state.navGeneration += 1;
   }
 
+  function restoreRowTabindex(row) {
+    if (!state.tabindexRows.has(row)) return;
+    const previous = state.tabindexRows.get(row);
+    state.tabindexRows.delete(row);
+    try {
+      if (previous === null) row.removeAttribute("tabindex");
+      else row.setAttribute("tabindex", previous);
+    } catch {
+      /* the row may already be detached */
+    }
+  }
+
+  function restoreTouchedRows() {
+    for (const row of Array.from(state.tabindexRows.keys())) {
+      restoreRowTabindex(row);
+    }
+  }
+
   async function stepTurn(direction) {
     if (state.stepping) {
       state.pendingStep = direction;
       return;
     }
+    const token = ++state.stepToken;
     state.stepping = true;
     try {
       let next = direction;
       while (next) {
         state.pendingStep = null;
         await performStep(next);
+        if (token !== state.stepToken || state.disposed) return;
         next = state.pendingStep;
+        state.pendingStep = null;
       }
     } finally {
-      state.stepping = false;
-      state.pendingStep = null;
+      if (token === state.stepToken) {
+        state.stepping = false;
+        state.pendingStep = null;
+      }
     }
   }
 
@@ -1551,6 +1621,22 @@ export function activate(coddy) {
     syncActiveDescendant();
   }
 
+  function hostModalOpen() {
+    const nodes = doc.querySelectorAll(
+      'dialog[open], [role="dialog"]:not([hidden]), [role="alertdialog"]:not([hidden])',
+    );
+    for (const node of nodes) {
+      if (node === menu) continue;
+      if (
+        typeof node.getClientRects === "function" &&
+        node.getClientRects().length > 0
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   function onGlobalKeyDown(event) {
     if (state.menuOpen) {
       if (event.key === "Tab") {
@@ -1582,7 +1668,7 @@ export function activate(coddy) {
       return;
     }
     if (isEditableTarget(event.target)) return;
-    if (doc.querySelector("dialog[open]")) return;
+    if (hostModalOpen()) return;
     if (!state.sessionId || !turnsList().length) return;
     event.preventDefault();
     runStep(direction);
@@ -1683,7 +1769,8 @@ export function activate(coddy) {
     state.filter = "";
     state.jumpSeq += 1;
     state.navGeneration += 1;
-    state.tabindexRows.clear();
+    state.stepToken += 1;
+    restoreTouchedRows();
     state.geoKey = "";
     state.turnFractions = [];
     state.pendingSig = null;
@@ -1752,8 +1839,13 @@ export function activate(coddy) {
     if (state.disposed) return;
     state.disposed = true;
     state.jumpSeq += 1;
+    state.stepToken += 1;
     if (state.flashTimer !== null) clearTimeout(state.flashTimer);
     state.flashTimer = null;
+    if (announceTimer !== null) {
+      clearTimeout(announceTimer);
+      announceTimer = null;
+    }
     stopTicker();
     if (localeHandle) {
       try {
@@ -1781,15 +1873,7 @@ export function activate(coddy) {
     doc.querySelectorAll(".messages-inner .tn-flash").forEach((row) => {
       row.classList.remove("tn-flash");
     });
-    for (const [row, previous] of state.tabindexRows) {
-      try {
-        if (previous === null) row.removeAttribute("tabindex");
-        else row.setAttribute("tabindex", previous);
-      } catch {
-        /* the row may already be out of the document */
-      }
-    }
-    state.tabindexRows.clear();
+    restoreTouchedRows();
     for (const fn of cleanupList) {
       try {
         fn();
