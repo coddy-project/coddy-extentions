@@ -26,6 +26,8 @@ import * as neuraldeepOnboarding from "../neuraldeep-onboarding/main.js";
 import * as neuraldeepStability from "../neuraldeep-stability/main.js";
 // @ts-expect-error - JavaScript example, no generated declaration module
 import * as hiveReplay from "../hive-replay/main.js";
+// @ts-expect-error - JavaScript example, no generated declaration module
+import * as turnNavigator from "../turn-navigator/main.js";
 
 vi.mock("coddy-remote-env", () => ({
   requireEnvironmentReload: vi.fn(),
@@ -45,6 +47,7 @@ const modules = {
   "neuraldeep-onboarding": neuraldeepOnboarding,
   "neuraldeep-stability": neuraldeepStability,
   "hive-replay": hiveReplay,
+  "turn-navigator": turnNavigator,
 };
 const runtimes: ExtensionRuntime[] = [];
 
@@ -348,4 +351,79 @@ test("hive replay keeps at most twelve live cells and folds finishers into the c
   expect(final.foldedCount).toBeGreaterThan(100);
   expect(final.folded.has("task-0200")).toBe(false);
   expect(final.visible.has("task-0200")).toBe(true);
+});
+
+test("turn navigator lists prompt, goal and hidden wake turns with host numbering", () => {
+  const messages = [
+    { role: "user", content: "First prompt", created_at: "2026-12-19T09:00:00Z" },
+    { role: "assistant", content: "Working", plan_document: { slug: "plan" } },
+    { role: "user", content: "Compaction", compaction_summary: true },
+    { role: "user", content: "Woken", background_wake: [{ id: "t1" }] },
+    { role: "assistant", content: "Continuing" },
+    { role: "user", content: "Goal prompt", goal_turn: { objective: "Ship the migration" } },
+    { role: "assistant", content: "Goal body" },
+    { role: "user", content: "Third prompt", content2: "" },
+  ];
+  const turns = turnNavigator.turnsFromPage(messages, { offset: 10, turnsBefore: 4, total: 20, userRowsBefore: 4 });
+  expect(turns.map((t) => t.turn)).toEqual([5, 7, 8]);
+  expect(turns.map((t) => t.kind)).toEqual(["user", "goal", "user"]);
+  expect(turns[0]).toMatchObject({ rowId: "u_5", messageIndex: 10, preview: "First prompt", marks: ["plan"] });
+  expect(turns[1]).toMatchObject({ rowId: "goal_7", preview: "Ship the migration" });
+  expect(turns[2].rowId).toBe("u_8");
+});
+
+test("turn navigator previews strip attachment markup and clip long text", () => {
+  expect(turnNavigator.previewFromText("  <coddy_attachment path=\"a\" /> Fix   the tests\nnow  ")).toBe("Fix the tests now");
+  const long = turnNavigator.previewFromText("a".repeat(50), 12);
+  expect(long).toHaveLength(12);
+  expect(long.endsWith("…")).toBe(true);
+  expect(turnNavigator.previewFromText("")).toBe("");
+});
+
+test("turn navigator merges overlapping pages and dedupes by turn", () => {
+  const newer = {
+    messages: [{ role: "user", content: "Second" }, { role: "user", content: "Third" }],
+    window: { offset: 4, total: 6, turnsBefore: 1 },
+  };
+  const older = {
+    messages: [{ role: "user", content: "First" }, { role: "user", content: "Second" }],
+    window: { offset: 0, total: 6, turnsBefore: 0 },
+  };
+  const merged = turnNavigator.mergeTurnPages([newer, older]);
+  expect(merged.map((t) => t.turn)).toEqual([1, 2, 3]);
+  expect(merged.map((t) => t.preview)).toEqual(["First", "Second", "Third"]);
+});
+
+test("turn navigator rail fractions and tick cells stay inside the track", () => {
+  const turns = [
+    { messageIndex: 0 },
+    { messageIndex: 5 },
+    { messageIndex: 9 },
+  ];
+  const fractions = turnNavigator.railFractions(turns, 10);
+  expect(fractions).toEqual([0, 0.5, 0.9]);
+  const cells = turnNavigator.tickCells(fractions, 400);
+  expect(cells[0].top).toBe(0);
+  expect(cells[cells.length - 1].top + cells[cells.length - 1].height).toBe(400);
+  for (let i = 1; i < cells.length; i++) {
+    expect(cells[i].top).toBeGreaterThanOrEqual(cells[i - 1].top + cells[i - 1].height);
+  }
+  for (const cell of cells) {
+    expect(cell.center).toBeGreaterThanOrEqual(10);
+    expect(cell.center).toBeLessThanOrEqual(390);
+    expect(cell.height).toBeGreaterThanOrEqual(1);
+  }
+});
+
+test("turn navigator reads host turns from row ids and Alt+Arrow directions", () => {
+  expect(turnNavigator.parseRowTurn("u_4")).toBe(4);
+  expect(turnNavigator.parseRowTurn("goal_12")).toBe(12);
+  expect(turnNavigator.parseRowTurn("wake_2")).toBe(2);
+  expect(turnNavigator.parseRowTurn("as_7_m163")).toBe(7);
+  expect(turnNavigator.parseRowTurn("th_4_m259")).toBe(4);
+  expect(turnNavigator.parseRowTurn("tc_call_abc")).toBeNull();
+  expect(turnNavigator.hotkeyDirection({ altKey: true, code: "ArrowUp" })).toBe("prev");
+  expect(turnNavigator.hotkeyDirection({ altKey: true, code: "ArrowDown" })).toBe("next");
+  expect(turnNavigator.hotkeyDirection({ altKey: true, ctrlKey: true, code: "ArrowUp" })).toBeNull();
+  expect(turnNavigator.hotkeyDirection({ altKey: false, code: "ArrowUp" })).toBeNull();
 });

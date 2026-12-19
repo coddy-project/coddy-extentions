@@ -1,0 +1,10 @@
+{
+  "api": 1,
+  "id": "turn-navigator",
+  "name": "Turn navigator",
+  "version": "1.0.0",
+  "description": "Combines a turn outline with a proportional turn rail beside a chat: jump to a turn, filter it, or step with Alt+Up and Alt+Down.",
+  "permissions": ["ui.page", "sessions.read"],
+  "required_features": ["ui.pages", "sessions.normalized"],
+  "ui": { "entry": "main.js", "styles": ["style.css"] }
+}
