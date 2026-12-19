@@ -1,4 +1,4 @@
-/* Turn navigator extension: a turn outline (Hоды) and a proportional turn rail
+/* Turn navigator extension: a turn outline and a proportional turn rail
    beside the transcript, driven by the session's own history. Prefix `tn-`
    keeps clear of host classes; colours come from host theme tokens. */
 
@@ -35,7 +35,6 @@ const MESSAGES = {
     turn: "Turn",
     landed: "Turn {n} of {total}. {preview}",
     jumpFailed: "Could not open that turn.",
-    railLabel: "Turn rail",
     "mark.question": "question",
     "mark.permission": "permission request",
     "mark.plan": "plan",
@@ -58,7 +57,6 @@ const MESSAGES = {
     turn: "Ход",
     landed: "Ход {n} из {total}. {preview}",
     jumpFailed: "Не удалось открыть этот ход.",
-    railLabel: "Рельса ходов",
     "mark.question": "вопрос",
     "mark.permission": "запрос разрешения",
     "mark.plan": "план",
@@ -159,10 +157,13 @@ export function turnsFromPage(messages, window) {
       if (wakeTaskCount(message.background_wake) > 0) return;
       const createdAt = message.created_at ?? message.createdAt;
       const messageIndex = (Number(win.offset) || 0) + index;
+      const goal = message.goal_turn;
       const isGoal =
-        message.goal_turn &&
-        typeof message.goal_turn === "object" &&
-        !Array.isArray(message.goal_turn);
+        !!goal &&
+        typeof goal === "object" &&
+        !Array.isArray(goal) &&
+        typeof goal.kind === "string" &&
+        goal.kind.trim() !== "";
       open = {
         turn,
         kind: isGoal ? "goal" : "user",
@@ -269,8 +270,9 @@ export function activate(coddy) {
   const lifetime = new AbortController();
   const cleanupList = [];
   const on = (target, type, listener, options) => {
+    const opts = typeof options === "boolean" ? { capture: options } : options || {};
     target.addEventListener(type, listener, {
-      ...(options || {}),
+      ...opts,
       signal: lifetime.signal,
     });
   };
@@ -293,6 +295,9 @@ export function activate(coddy) {
     stepping: false,
     pendingStep: null,
     disposed: false,
+    refreshQueued: false,
+    navGeneration: 0,
+    tabindexRows: new Map(),
     ticker: null,
     framePending: false,
     loadedAt: 0,
@@ -342,16 +347,19 @@ export function activate(coddy) {
   const scrim = node("div", "tn-scrim");
   scrim.hidden = true;
   scrim.dataset.testid = "turnnav-scrim";
+  scrim.setAttribute("aria-hidden", "true");
 
   const menu = node("div", "tn-menu");
   menu.hidden = true;
   menu.setAttribute("role", "dialog");
+  menu.setAttribute("aria-modal", "true");
   menu.dataset.testid = "turnnav-menu";
 
   const menuHead = node("div", "tn-menu-head");
   const menuTitle = node("h2", "tn-menu-title");
+  menuTitle.id = "tn-menu-title";
+  menu.setAttribute("aria-labelledby", "tn-menu-title");
   const menuCount = node("span", "tn-menu-count");
-  menuCount.setAttribute("aria-hidden", "true");
   const closeBtn = node("button", "tn-close", "×");
   closeBtn.type = "button";
   menuHead.append(menuTitle, menuCount, closeBtn);
@@ -363,7 +371,7 @@ export function activate(coddy) {
   filterInput.id = "tn-filter";
   filterInput.setAttribute("role", "combobox");
   filterInput.setAttribute("aria-controls", "tn-list");
-  filterInput.setAttribute("aria-expanded", "true");
+  filterInput.setAttribute("aria-expanded", "false");
   filterInput.setAttribute("aria-autocomplete", "list");
   filterInput.autocomplete = "off";
   filterInput.spellcheck = false;
@@ -387,13 +395,13 @@ export function activate(coddy) {
 
   menu.append(menuHead, filterWrap, list, emptyEl, noteEl);
 
-  const railRoot = node("nav", "tn-rail");
+  const railRoot = node("div", "tn-rail");
   railRoot.id = "tn-rail";
   railRoot.hidden = true;
   railRoot.dataset.testid = "turnnav-rail";
+  railRoot.setAttribute("aria-hidden", "true");
   const railChip = node("div", "tn-chip");
   railChip.textContent = "";
-  railChip.setAttribute("aria-hidden", "true");
   railChip.setAttribute("aria-hidden", "true");
   const railTrack = node("div", "tn-track");
   railRoot.append(railChip, railTrack);
@@ -422,13 +430,11 @@ export function activate(coddy) {
 
   function applyStaticTexts() {
     menuTitle.textContent = t("title");
-    menu.setAttribute("aria-label", t("title"));
     closeBtn.setAttribute("aria-label", t("close"));
     closeBtn.title = t("close");
     filterInput.setAttribute("aria-label", t("filterLabel"));
     filterInput.placeholder = t("filterPlaceholder");
     list.setAttribute("aria-label", t("title"));
-    railRoot.setAttribute("aria-label", t("railLabel"));
     retryBtn.textContent = t("retry");
     emptyEl.textContent = t("empty");
     updateToggle();
@@ -455,7 +461,12 @@ export function activate(coddy) {
     }
     const hash = win.location && win.location.hash ? win.location.hash : "";
     const match = /^#\/s\/([^/?#]+)/.exec(hash);
-    return match ? decodeURIComponent(match[1]) : null;
+    if (!match) return null;
+    try {
+      return decodeURIComponent(match[1]);
+    } catch {
+      return null;
+    }
   }
 
   function messagesInner() {
@@ -591,7 +602,10 @@ export function activate(coddy) {
   async function refreshOutline() {
     const sid = state.sessionId;
     if (!sid || state.disposed) return;
-    if (state.loading) return;
+    if (state.loading) {
+      state.refreshQueued = true;
+      return;
+    }
     const token = ++outlineToken;
     state.loading = true;
     state.error = null;
@@ -601,7 +615,6 @@ export function activate(coddy) {
       if (token !== outlineToken || state.sessionId !== sid || state.disposed)
         return;
       state.outline = result;
-      state.loading = false;
       state.error = null;
       state.loadedAt = Date.now();
       state.geoKey = "";
@@ -628,10 +641,24 @@ export function activate(coddy) {
       if (token !== outlineToken || state.sessionId !== sid || state.disposed)
         return;
       if (error && error.name === "AbortError") return;
-      state.loading = false;
       state.error = error instanceof Error ? error.message : String(error);
       if (state.menuOpen) renderMenuList();
       syncRailGeometry();
+    } finally {
+      if (token === outlineToken && !state.disposed) {
+        state.loading = false;
+        const queued = state.refreshQueued;
+        state.refreshQueued = false;
+        if (queued && state.sessionId) {
+          queueMicrotask(() => {
+            if (!state.disposed) {
+              void refreshOutline().catch((error) => {
+                console.error("turn-navigator:", error);
+              });
+            }
+          });
+        }
+      }
     }
   }
 
@@ -764,7 +791,7 @@ export function activate(coddy) {
     });
   }
 
-  /* ---- outline menu (Ходы) ---- */
+  /* ---- outline menu ---- */
 
   function visibleTurns() {
     const q = state.filter.trim().toLowerCase();
@@ -818,10 +845,19 @@ export function activate(coddy) {
     }
     const row = outlineRowEls.get(rowId);
     if (!row) return;
-    list.setAttribute("aria-activedescendant", row.id);
-    if (!filterWrap.hidden) filterInput.setAttribute("aria-activedescendant", row.id);
-    else filterInput.removeAttribute("aria-activedescendant");
+    syncActiveDescendant();
     if (opts.scroll) scrollRowIntoView(row, opts.center ? "center" : "nearest");
+  }
+
+  function syncActiveDescendant() {
+    const row = state.activeRowId ? outlineRowEls.get(state.activeRowId) : null;
+    const id = row ? row.id : null;
+    const onList = doc.activeElement === list;
+    const onFilter = doc.activeElement === filterInput && !filterWrap.hidden;
+    if (id && onList) list.setAttribute("aria-activedescendant", id);
+    else list.removeAttribute("aria-activedescendant");
+    if (id && onFilter) filterInput.setAttribute("aria-activedescendant", id);
+    else filterInput.removeAttribute("aria-activedescendant");
   }
 
   function renderMenuList() {
@@ -872,18 +908,25 @@ export function activate(coddy) {
 
     const count = turns.length;
     menuCount.textContent = count ? String(count) : "";
-    menuCount.setAttribute("aria-label", t("countLabel"));
+    menuCount.setAttribute(
+      "aria-label",
+      count ? t("countLabel") + ": " + count : "",
+    );
     filterWrap.hidden = !(count > 8);
+    filterInput.setAttribute("aria-expanded", filterWrap.hidden ? "false" : "true");
 
     if (!state.outline) {
-      emptyEl.hidden = false;
-      emptyEl.textContent = state.loading
-        ? t("loading")
-        : state.error
-          ? t("loadError")
-          : t("empty");
-      noteEl.hidden = true;
-      retryBtn.hidden = true;
+      if (state.error) {
+        emptyEl.hidden = true;
+        noteEl.hidden = false;
+        noteText.textContent = t("loadError");
+        retryBtn.hidden = false;
+      } else {
+        emptyEl.hidden = false;
+        emptyEl.textContent = state.loading ? t("loading") : t("empty");
+        noteEl.hidden = true;
+        retryBtn.hidden = true;
+      }
     } else {
       emptyEl.hidden = visible.length > 0;
       emptyEl.textContent = t("empty");
@@ -908,11 +951,9 @@ export function activate(coddy) {
       if (activeRow) {
         activeRow.classList.add("is-active");
         activeRow.setAttribute("aria-selected", "true");
-        list.setAttribute("aria-activedescendant", activeRow.id);
-        if (!filterWrap.hidden)
-          filterInput.setAttribute("aria-activedescendant", activeRow.id);
       }
     }
+    syncActiveDescendant();
   }
 
   function moveActive(direction) {
@@ -944,7 +985,28 @@ export function activate(coddy) {
 
   function chooseTurn(entry) {
     closeOutline({ returnFocus: false });
-    void jumpToTurn(entry);
+    runJump(entry);
+  }
+
+  function reportAsyncError(error) {
+    console.error("turn-navigator:", error);
+    live.textContent = t("jumpFailed");
+    state.stepping = false;
+    state.pendingStep = null;
+  }
+
+  function runJump(entry) {
+    void jumpToTurn(entry).catch(reportAsyncError);
+  }
+
+  function runStep(direction) {
+    void stepTurn(direction).catch(reportAsyncError);
+  }
+
+  function runRefresh() {
+    void refreshOutline().catch((error) => {
+      console.error("turn-navigator:", error);
+    });
   }
 
   function positionMenu() {
@@ -990,8 +1052,9 @@ export function activate(coddy) {
     } catch {
       /* an element in a hidden tab cannot take focus */
     }
+    syncActiveDescendant();
     const age = Date.now() - state.loadedAt;
-    if (!state.outline || age > 1500) void refreshOutline();
+    if (!state.outline || age > 1500) runRefresh();
   }
 
   function closeOutline(opts) {
@@ -1015,7 +1078,7 @@ export function activate(coddy) {
     }
   }
 
-  /* ---- rail (Рельса) ---- */
+  /* ---- rail ---- */
 
   function renderRail() {
     const turns = turnsList();
@@ -1039,16 +1102,6 @@ export function activate(coddy) {
       btn.dataset.rowId = entry.rowId;
       btn.dataset.turn = String(entry.turn);
       btn.dataset.testid = "turnnav-tick-" + entry.turn;
-      const words = marks.map(markWord).join(", ");
-      btn.setAttribute(
-        "aria-label",
-        t("turn") +
-          " " +
-          (index + 1) +
-          (words ? ". " + words : "") +
-          ". " +
-          displayPreview(entry),
-      );
       const bar = node("span", "tn-tick-bar");
       bar.setAttribute("aria-hidden", "true");
       btn.append(bar);
@@ -1061,8 +1114,9 @@ export function activate(coddy) {
         if (event.pointerType === "mouse") showRailTip(entry, index, btn);
       });
       btn.addEventListener("pointerleave", hideRailTip);
-      btn.addEventListener("focus", () => showRailTip(entry, index, btn));
-      btn.addEventListener("blur", hideRailTip);
+      btn.addEventListener("mousedown", (event) => {
+        event.preventDefault();
+      });
       btn.addEventListener("click", (event) => {
         event.stopPropagation();
         hideRailTip();
@@ -1276,7 +1330,7 @@ export function activate(coddy) {
     });
   }
 
-  async function revealRowForJump(entry, seq) {
+  async function revealRowForJump(entry, seq, navGen) {
     const rowId = entry.rowId;
     if (findRow(rowId)) return true;
     const range = renderedTurnRange();
@@ -1288,12 +1342,12 @@ export function activate(coddy) {
       else scrollToEnd();
       await nextFrame();
       await nextFrame();
-      if (state.jumpSeq !== seq || state.disposed) return false;
+      if (state.jumpSeq !== seq || state.disposed || state.navGeneration !== navGen) return false;
       if (findRow(rowId)) return true;
     }
     let quiet = 0;
     for (let step = 0; step < MAX_EARLIER_STEPS; step++) {
-      if (state.jumpSeq !== seq || state.disposed) return false;
+      if (state.jumpSeq !== seq || state.disposed || state.navGeneration !== navGen) return false;
       if (findRow(rowId)) return true;
       const control = doc.querySelector('[data-testid="transcript-earlier"]');
       const button = control
@@ -1324,10 +1378,22 @@ export function activate(coddy) {
     closeOutline({ returnFocus: false });
     hideRailTip();
     const seq = ++state.jumpSeq;
-    const found = await revealRowForJump(entry, seq);
-    if (state.jumpSeq !== seq || state.disposed) return;
+    const navGeneration = state.navGeneration;
+    const aborted = () =>
+      state.jumpSeq !== seq ||
+      state.disposed ||
+      state.navGeneration !== navGeneration;
+    const found = await revealRowForJump(entry, seq, navGeneration);
+    if (aborted()) return;
     if (!found) {
       live.textContent = t("jumpFailed");
+      if (!toggle.hidden) {
+        try {
+          toggle.focus({ preventScroll: true });
+        } catch {
+          /* the conversation may have closed meanwhile */
+        }
+      }
       state.geoKey = "";
       scheduleTick();
       return;
@@ -1336,11 +1402,17 @@ export function activate(coddy) {
     if (!row) return;
     scrollRowToLanding(row);
     await nextFrame();
-    if (state.jumpSeq !== seq || state.disposed) return;
+    if (aborted()) return;
     row = findRow(entry.rowId) || row;
     scrollRowToLanding(row);
     flashRow(row);
     try {
+      if (!state.tabindexRows.has(row)) {
+        state.tabindexRows.set(
+          row,
+          row.hasAttribute("tabindex") ? row.getAttribute("tabindex") : null,
+        );
+      }
       row.setAttribute("tabindex", "-1");
       row.focus({ preventScroll: true });
     } catch {
@@ -1393,6 +1465,7 @@ export function activate(coddy) {
 
   function clearForcedEntry() {
     state.forcedEntry = null;
+    state.navGeneration += 1;
   }
 
   async function stepTurn(direction) {
@@ -1428,7 +1501,7 @@ export function activate(coddy) {
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       moveActive(event.key === "ArrowDown" ? 1 : -1);
-    } else if (event.key === "Enter" || event.key === "Tab") {
+    } else if (event.key === "Enter") {
       event.preventDefault();
       chooseActive();
     }
@@ -1446,14 +1519,45 @@ export function activate(coddy) {
     } else if (event.key === "End") {
       event.preventDefault();
       setActive(visible[visible.length - 1].rowId, { scroll: true });
-    } else if (event.key === "Enter" || event.key === "Tab") {
+    } else if (event.key === "Enter") {
       event.preventDefault();
       chooseActive();
     }
   }
 
+  function menuFocusables() {
+    const items = [closeBtn];
+    if (!filterWrap.hidden) items.push(filterInput);
+    items.push(list);
+    if (!retryBtn.hidden) items.push(retryBtn);
+    return items;
+  }
+
+  function trapMenuFocus(direction) {
+    const items = menuFocusables();
+    if (!items.length) return;
+    const current = items.indexOf(doc.activeElement);
+    const next =
+      current === -1
+        ? direction > 0
+          ? 0
+          : items.length - 1
+        : (current + direction + items.length) % items.length;
+    try {
+      items[next].focus({ preventScroll: true });
+    } catch {
+      /* a hidden control cannot take focus */
+    }
+    syncActiveDescendant();
+  }
+
   function onGlobalKeyDown(event) {
     if (state.menuOpen) {
+      if (event.key === "Tab") {
+        event.preventDefault();
+        trapMenuFocus(event.shiftKey ? -1 : 1);
+        return;
+      }
       if (event.key === "Escape") {
         event.preventDefault();
         if (doc.activeElement === filterInput && filterInput.value !== "") {
@@ -1481,7 +1585,7 @@ export function activate(coddy) {
     if (doc.querySelector("dialog[open]")) return;
     if (!state.sessionId || !turnsList().length) return;
     event.preventDefault();
-    void stepTurn(direction);
+    runStep(direction);
   }
 
   function onDocPointerDown(event) {
@@ -1523,7 +1627,7 @@ export function activate(coddy) {
   }
 
   function tick() {
-    if (state.disposed) return;
+    if (state.disposed || doc.hidden) return;
     syncRoute();
     if (!state.sessionId) {
       updateToggle();
@@ -1568,6 +1672,8 @@ export function activate(coddy) {
     const sid = currentSessionId();
     if (sid === state.sessionId) return;
     state.sessionId = sid;
+    outlineToken += 1;
+    state.refreshQueued = false;
     state.outline = null;
     state.loading = false;
     state.error = null;
@@ -1576,6 +1682,8 @@ export function activate(coddy) {
     state.activeRowId = null;
     state.filter = "";
     state.jumpSeq += 1;
+    state.navGeneration += 1;
+    state.tabindexRows.clear();
     state.geoKey = "";
     state.turnFractions = [];
     state.pendingSig = null;
@@ -1590,7 +1698,7 @@ export function activate(coddy) {
     updateToggle();
     if (sid) {
       startTicker();
-      void refreshOutline();
+      runRefresh();
     } else {
       stopTicker();
     }
@@ -1606,11 +1714,13 @@ export function activate(coddy) {
   });
   on(closeBtn, "click", () => closeOutline({ returnFocus: true }));
   on(retryBtn, "click", () => {
-    void refreshOutline();
+    runRefresh();
   });
   on(filterInput, "input", applyFilter);
   on(filterInput, "keydown", onFilterKeyDown);
+  on(filterInput, "focus", syncActiveDescendant);
   on(list, "keydown", onListKeyDown);
+  on(list, "focus", syncActiveDescendant);
   on(scrim, "click", () => closeOutline({ returnFocus: true }));
   on(railRoot, "wheel", onRailWheel, { passive: false });
   on(win, "wheel", clearForcedEntry, { capture: true, passive: true });
@@ -1634,48 +1744,9 @@ export function activate(coddy) {
     { capture: true, passive: true },
   );
 
-  const anchorHandle = coddy.ui.onAnchor("chat.header", (box) => {
-    if (!box) {
-      if (toggle.parentElement) toggle.remove();
-      return;
-    }
-    if (!box.contains(toggle)) {
-      box.append(toggle);
-      updateToggle();
-    }
-  });
-
-  const eventHandles = [];
-  if (coddy.events && typeof coddy.events.on === "function") {
-    eventHandles.push(
-      coddy.events.on("tabChanged", () => {
-        syncRoute();
-        scheduleTick();
-      }),
-    );
-    eventHandles.push(
-      coddy.events.on("turnEnded", (event) => {
-        if (event && event.sessionId === state.sessionId) {
-          void refreshOutline();
-        }
-      }),
-    );
-  }
-
+  let anchorHandle = null;
   let localeHandle = null;
-  if (coddy.i18n && typeof coddy.i18n.onChange === "function") {
-    localeHandle = coddy.i18n.onChange(() => {
-      applyStaticTexts();
-      if (state.outline) {
-        renderRail();
-        if (state.menuOpen) {
-          renderMenuList();
-          positionMenu();
-          setActive(state.activeRowId, { scroll: false });
-        }
-      }
-    });
-  }
+  const eventHandles = [];
 
   function cleanup() {
     if (state.disposed) return;
@@ -1698,13 +1769,27 @@ export function activate(coddy) {
         /* already removed with the extension lifetime */
       }
     }
-    try {
-      anchorHandle.remove();
-    } catch {
-      /* already removed */
+    if (anchorHandle) {
+      try {
+        anchorHandle.remove();
+      } catch {
+        /* already removed */
+      }
     }
     lifetime.abort();
     doc.documentElement.classList.remove("tn-overlap");
+    doc.querySelectorAll(".messages-inner .tn-flash").forEach((row) => {
+      row.classList.remove("tn-flash");
+    });
+    for (const [row, previous] of state.tabindexRows) {
+      try {
+        if (previous === null) row.removeAttribute("tabindex");
+        else row.setAttribute("tabindex", previous);
+      } catch {
+        /* the row may already be out of the document */
+      }
+    }
+    state.tabindexRows.clear();
     for (const fn of cleanupList) {
       try {
         fn();
@@ -1714,8 +1799,52 @@ export function activate(coddy) {
     }
   }
 
-  applyStaticTexts();
-  syncRoute();
+  try {
+    anchorHandle = coddy.ui.onAnchor("chat.header", (box) => {
+      if (!box) {
+        if (toggle.parentElement) toggle.remove();
+        return;
+      }
+      if (!box.contains(toggle)) {
+        box.append(toggle);
+        updateToggle();
+      }
+    });
+
+    if (coddy.events && typeof coddy.events.on === "function") {
+      eventHandles.push(
+        coddy.events.on("tabChanged", () => {
+          syncRoute();
+          scheduleTick();
+        }),
+      );
+      eventHandles.push(
+        coddy.events.on("turnEnded", (event) => {
+          if (event && event.sessionId === state.sessionId) runRefresh();
+        }),
+      );
+    }
+
+    if (coddy.i18n && typeof coddy.i18n.onChange === "function") {
+      localeHandle = coddy.i18n.onChange(() => {
+        applyStaticTexts();
+        if (state.outline) {
+          renderRail();
+          if (state.menuOpen) {
+            renderMenuList();
+            positionMenu();
+            setActive(state.activeRowId, { scroll: false });
+          }
+        }
+      });
+    }
+
+    applyStaticTexts();
+    syncRoute();
+  } catch (error) {
+    cleanup();
+    throw error;
+  }
 
   return cleanup;
 }

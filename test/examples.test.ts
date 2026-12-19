@@ -360,16 +360,18 @@ test("turn navigator lists prompt, goal and hidden wake turns with host numberin
     { role: "user", content: "Compaction", compaction_summary: true },
     { role: "user", content: "Woken", background_wake: [{ id: "t1" }] },
     { role: "assistant", content: "Continuing" },
-    { role: "user", content: "Goal prompt", goal_turn: { objective: "Ship the migration" } },
+    { role: "user", content: "Goal prompt", goal_turn: { kind: "kickoff", objective: "Ship the migration" } },
     { role: "assistant", content: "Goal body" },
     { role: "user", content: "Third prompt", content2: "" },
+    { role: "user", content: "Foreign goal prompt", goal_turn: { objective: "No kind" } },
   ];
   const turns = turnNavigator.turnsFromPage(messages, { offset: 10, turnsBefore: 4, total: 20, userRowsBefore: 4 });
-  expect(turns.map((t) => t.turn)).toEqual([5, 7, 8]);
-  expect(turns.map((t) => t.kind)).toEqual(["user", "goal", "user"]);
+  expect(turns.map((t) => t.turn)).toEqual([5, 7, 8, 9]);
+  expect(turns.map((t) => t.kind)).toEqual(["user", "goal", "user", "user"]);
   expect(turns[0]).toMatchObject({ rowId: "u_5", messageIndex: 10, preview: "First prompt", marks: ["plan"] });
   expect(turns[1]).toMatchObject({ rowId: "goal_7", preview: "Ship the migration" });
   expect(turns[2].rowId).toBe("u_8");
+  expect(turns[3].rowId).toBe("u_9");
 });
 
 test("turn navigator previews strip attachment markup and clip long text", () => {
@@ -426,4 +428,30 @@ test("turn navigator reads host turns from row ids and Alt+Arrow directions", ()
   expect(turnNavigator.hotkeyDirection({ altKey: true, code: "ArrowDown" })).toBe("next");
   expect(turnNavigator.hotkeyDirection({ altKey: true, ctrlKey: true, code: "ArrowUp" })).toBeNull();
   expect(turnNavigator.hotkeyDirection({ altKey: false, code: "ArrowUp" })).toBeNull();
+});
+
+test("turn navigator reads page windows and message times defensively", () => {
+  expect(turnNavigator.windowFromRaw(undefined, 3)).toEqual({
+    offset: 0,
+    total: 3,
+    turnsBefore: 0,
+    userRowsBefore: 0,
+  });
+  expect(
+    turnNavigator.windowFromRaw(
+      { offset: 50, total: 120, turnsBefore: 7, userRowsBefore: 8 },
+      50,
+    ),
+  ).toEqual({ offset: 50, total: 120, turnsBefore: 7, userRowsBefore: 8 });
+  expect(
+    turnNavigator.windowFromRaw(
+      { offset: 10, total: 5, turnsBefore: -1, userRowsBefore: "x" },
+      20,
+    ),
+  ).toEqual({ offset: 10, total: 30, turnsBefore: 0, userRowsBefore: 0 });
+  expect(turnNavigator.clockOf("2026-12-19T09:05:00Z")).toMatch(
+    /^\d{2}:\d{2}$/,
+  );
+  expect(turnNavigator.clockOf("not a date")).toBe("");
+  expect(turnNavigator.clockOf(undefined)).toBe("");
 });

@@ -1,6 +1,12 @@
 /* Turn navigator extension styles. Prefix `tn-` keeps clear of host classes;
    every colour comes from host theme tokens, or from color-mix over them. */
 
+.tn-menu,
+.tn-rail,
+.tn-tip {
+  --tn-plan: var(--coddy-warning, #cf9526);
+}
+
 .tn-toggle {
   flex: none;
   display: inline-flex;
@@ -39,13 +45,6 @@
 
 .tn-toggle svg {
   display: block;
-}
-
-.tn-toggle::after {
-  content: "";
-  position: absolute;
-  width: 0;
-  height: 0;
 }
 
 .tn-scrim {
@@ -264,16 +263,10 @@
   color: var(--accent);
 }
 
-.tn-mark.mark-error {
-  border-color: color-mix(in srgb, var(--coddy-danger, #ff7d7d) 36%, transparent);
-  background: color-mix(in srgb, var(--coddy-danger, #ff7d7d) 12%, transparent);
-  color: var(--coddy-danger, #ff7d7d);
-}
-
 .tn-mark.mark-plan {
-  border-color: color-mix(in srgb, #cf9526 40%, transparent);
-  background: color-mix(in srgb, #cf9526 12%, transparent);
-  color: color-mix(in srgb, #cf9526 78%, var(--text));
+  border-color: color-mix(in srgb, var(--tn-plan) 40%, transparent);
+  background: color-mix(in srgb, var(--tn-plan) 12%, transparent);
+  color: color-mix(in srgb, var(--tn-plan) 78%, var(--text));
 }
 
 .tn-mark.mark-goal {
@@ -475,13 +468,12 @@
   --tn-dot: var(--accent);
 }
 
-.tn-tick.mark-permission,
-.tn-tick.mark-error {
+.tn-tick.mark-permission {
   --tn-dot: var(--coddy-danger, #ff7d7d);
 }
 
 .tn-tick.mark-plan {
-  --tn-dot: #cf9526;
+  --tn-dot: var(--tn-plan);
 }
 
 .tn-tip {
@@ -528,13 +520,12 @@
   color: var(--accent);
 }
 
-.tn-tip-mark.mark-permission,
-.tn-tip-mark.mark-error {
+.tn-tip-mark.mark-permission {
   color: var(--coddy-danger, #ff7d7d);
 }
 
 .tn-tip-mark.mark-plan {
-  color: #cf9526;
+  color: var(--tn-plan);
 }
 
 .tn-live {
@@ -552,7 +543,7 @@
 /* Keep the turn column clear of the rail when the transcript has no margin
    left of it (the phone shells). Applied only while the rail is on screen. */
 html.tn-overlap .messages-inner {
-  padding-right: 34px !important;
+  padding-right: 34px;
 }
 
 /* ---------- jump flash on the host's prompt row ---------- */
