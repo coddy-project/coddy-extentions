@@ -1,18 +1,19 @@
-/* Eye of Sauron extension: a lidless fiery eye that watches a chat session.
-   The session's state becomes the Eye's manners: it half-sleeps and blinks
-   while the chat is quiet, scans the line being read, locks on the writing
-   tip while an answer streams, watches the tower's work while a turn runs,
-   searches when the newest line is out of sight, burns for a pending
-   decision and turns to the composer while a draft is held. Prefix `se-`
-   keeps clear of host classes; the eye is decorative and takes no clicks. */
+/* Eye of Sauron extension: a pixel-art lidless eye that watches a chat
+   session. The session's state becomes the Eye's manners: it half-sleeps and
+   blinks while the chat is quiet, scans the line being read, locks on the
+   writing tip while an answer streams, watches the tower's work while a turn
+   runs, searches when the newest line is out of sight, burns for a pending
+   decision and turns to the composer while a draft is held.
+   The eye is drawn as pixels on a 28x28 grid (a canvas, crisp edges, no
+   smoothing) and animated per frame: flames flicker, the Eye blinks, the
+   pupil widens and the gaze snaps cell by cell. Prefix `se-` keeps clear of
+   host classes; the eye is decorative and takes no clicks. */
 
 const EYE_SIZE = 112;
 const EYE_SIZE_NARROW = 56;
 const NARROW_WIDTH = 640;
 const MARGIN_PX = 16;
 const RELAYOUT_MS = 120;
-const MAX_GAZE_X = 16;
-const MAX_GAZE_Y = 10;
 const GAZE_HALF_LIFE_MS = 110;
 const BOX_HALF_LIFE_MS = 150;
 const PUPIL_HALF_LIFE_MS = 120;
@@ -21,7 +22,7 @@ const READING_ANCHOR = 0.42;
 const WRITING_ANCHOR_PAD = 26;
 const BOTTOM_SLACK_PX = 48;
 const SEARCH_SWEEP_PERIOD_MS = 220;
-const SEARCH_SWEEP_PX = 15;
+const SEARCH_SWEEP_CELLS = 3.2;
 const SCAN_PERIOD_MS = 1500;
 const BLINK_DURATION_MS = 190;
 const BLINK_MIN_GAP_MS = 4200;
@@ -29,61 +30,94 @@ const BLINK_MAX_GAP_MS = 9000;
 const ROW_SCAN_LIMIT = 8;
 const TEXT_NODE_LIMIT = 400;
 
-/** Pupil width per state, in viewBox units: the Eye's slit widens as its
- *  attention fixes on one thing and narrows to a hairline when it rests. */
+/* ---------- the pixel sprite ---------- */
+
+export const EYE_COLS = 28;
+export const EYE_ROWS = 28;
+
+/** One palette for the whole sprite: the socket, the burning iris, the dark
+ *  slit pupil and four dithered halo shades. `rgba` entries carry the halo. */
+export const EYE_PALETTE = [
+  "", // 0 empty
+  "#120303", // 1 socket void
+  "#2a0a06", // 2 socket shade
+  "#5a1404", // 3 lid dark
+  "#9c2a06", // 4 lid
+  "#d9500c", // 5 lid hot
+  "#8f1c00", // 6 iris rim
+  "#ff6a00", // 7 iris outer
+  "#ffab24", // 8 iris mid
+  "#ffd766", // 9 iris core
+  "#fff3b8", // 10 iris glow
+  "#080101", // 11 pupil
+  "#fffbe0", // 12 spark
+  "rgba(255,86,0,0.16)", // 13 halo dim
+  "rgba(255,110,10,0.28)", // 14 halo mid
+  "rgba(255,150,40,0.42)", // 15 halo hot
+  "rgba(255,60,0,0.46)", // 16 halo demand
+];
+
+export const EYE_COLORS = Object.freeze({
+  empty: 0,
+  void: 1,
+  shade: 2,
+  lidDark: 3,
+  lid: 4,
+  lidHot: 5,
+  rim: 6,
+  outer: 7,
+  mid: 8,
+  core: 9,
+  glow: 10,
+  pupil: 11,
+  spark: 12,
+  haloDim: 13,
+  haloMid: 14,
+  haloHot: 15,
+  haloDemand: 16,
+});
+
+/** Gaze travel across the socket, in sprite cells. */
+const MAX_GAZE_X = 4;
+const MAX_GAZE_Y = 2.4;
+
+/** Pupil half-width per state, in sprite cells: the slit widens as the Eye
+ *  fixes on one thing. The half-height stays long and narrow. */
 const PUPIL_RX = {
-  idle: 4.4,
-  summoned: 5.4,
-  working: 5.0,
-  writing: 6.2,
-  demand: 9.6,
-  searching: 4.6,
+  idle: 1.0,
+  summoned: 1.3,
+  working: 1.2,
+  writing: 1.55,
+  demand: 2.5,
+  searching: 1.1,
+};
+const PUPIL_RY = 5.0;
+
+/** Socket geometry in cell coordinates: an almond 24 cells wide, 16 high. */
+const EYE_CX = 14;
+const EYE_CY = 16;
+const HALF_W = 12;
+const HALF_H = 8;
+
+/** Flame height and flicker step per state. */
+const FLAMES = {
+  idle: { height: 2, stepMs: 170 },
+  summoned: { height: 3, stepMs: 130 },
+  working: { height: 3, stepMs: 110 },
+  writing: { height: 4, stepMs: 75 },
+  searching: { height: 2, stepMs: 140 },
+  demand: { height: 5, stepMs: 60 },
 };
 
-const EYE_MARKUP = `<svg class="se-svg" viewBox="0 0 120 120" aria-hidden="true" focusable="false">
-  <defs>
-    <radialGradient id="se-glow-grad" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#ffd27a" stop-opacity=".85"/>
-      <stop offset="45%" stop-color="#ff6a10" stop-opacity=".45"/>
-      <stop offset="100%" stop-color="#ff3c00" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="se-iris-grad" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#fff4c2"/>
-      <stop offset="30%" stop-color="#ffc21a"/>
-      <stop offset="62%" stop-color="#ff6a00"/>
-      <stop offset="86%" stop-color="#b62200"/>
-      <stop offset="100%" stop-color="#4a0700"/>
-    </radialGradient>
-    <linearGradient id="se-rim-grad" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#ffd884"/>
-      <stop offset="50%" stop-color="#ff8a1f"/>
-      <stop offset="100%" stop-color="#a51f00"/>
-    </linearGradient>
-    <clipPath id="se-socket-clip">
-      <path d="M6 61 Q60 6 114 61 Q60 116 6 61 Z"/>
-    </clipPath>
-  </defs>
-  <circle class="se-halo" cx="60" cy="61" r="58" fill="url(#se-glow-grad)"/>
-  <g class="se-lids">
-    <g clip-path="url(#se-socket-clip)">
-      <rect x="0" y="0" width="120" height="122" fill="#210404"/>
-      <g class="se-gaze">
-        <circle cx="60" cy="61" r="30" fill="url(#se-iris-grad)"/>
-        <circle cx="60" cy="61" r="30" fill="none" stroke="#ffbe4d" stroke-width="1.2" opacity=".7"/>
-        <ellipse class="se-pupil" cx="60" cy="61" rx="4.4" ry="23" fill="#180000"/>
-        <ellipse class="se-pupil-core" cx="60" cy="61" rx="2" ry="20" fill="#3a0400" opacity=".8"/>
-        <circle cx="48" cy="47" r="4.6" fill="#fff6cf" opacity=".6"/>
-      </g>
-    </g>
-    <path class="se-lid" d="M6 61 Q60 6 114 61" fill="none" stroke="url(#se-rim-grad)" stroke-width="2.4" stroke-linecap="round"/>
-    <path class="se-lid" d="M6 61 Q60 116 114 61" fill="none" stroke="url(#se-rim-grad)" stroke-width="2.4" stroke-linecap="round"/>
-  </g>
-  <g class="se-flames">
-    <path class="se-flame" d="M22 42 C16 31 21 22 30 15 C27 25 33 30 35 39 Z"/>
-    <path class="se-flame" d="M52 34 C50 22 57 14 66 10 C61 20 66 26 68 34 Z"/>
-    <path class="se-flame" d="M84 40 C88 28 84 20 92 12 C92 23 99 27 98 40 Z"/>
-  </g>
-</svg>`;
+/** Halo shade per state. */
+const HALO = {
+  idle: "haloDim",
+  summoned: "haloMid",
+  working: "haloMid",
+  writing: "haloHot",
+  searching: "haloDim",
+  demand: "haloDemand",
+};
 
 /* ---------- pure helpers (exported for test/examples.test.ts) ---------- */
 
@@ -162,8 +196,9 @@ export function lineTarget(line) {
   return { x: right, y: center };
 }
 
-/** Pupil offset in eye units, clamped to an ellipse and saturating with
- *  distance so a line close to the eye still moves the pupil. */
+/** Gaze offset in sprite cells: the direction from the eye to the target,
+ *  clamped to an ellipse and saturating with distance so a line close to the
+ *  eye still moves the pupil. */
 export function gazeOffset(eye, target, maxX = MAX_GAZE_X, maxY = MAX_GAZE_Y) {
   const dx = Number(target?.x) - Number(eye?.x);
   const dy = Number(target?.y) - Number(eye?.y);
@@ -224,7 +259,7 @@ export function eyePlacement(options) {
 }
 
 /** A slow wander the eye falls back to when no line is on screen. */
-export function driftOffset(timeMs, maxX = 4, maxY = 3) {
+export function driftOffset(timeMs, maxX = 1, maxY = 0.8) {
   const t = Number(timeMs) || 0;
   return { x: Math.sin(t / 1100) * maxX, y: Math.sin(t / 1700 + 0.7) * maxY };
 }
@@ -276,7 +311,7 @@ export function eyeStateFor(input) {
   return "idle";
 }
 
-/** Pupil width for a state in viewBox units. */
+/** Pupil half-width for a state, in sprite cells. */
 export function pupilRadiusFor(state) {
   return Number.isFinite(PUPIL_RX[state]) ? PUPIL_RX[state] : PUPIL_RX.idle;
 }
@@ -294,16 +329,144 @@ export function scanFraction(timeMs, periodMs = SCAN_PERIOD_MS) {
   return 0.5 + 0.5 * Math.sin((Number(timeMs) || 0) / period);
 }
 
-/** Horizontal pupil offset, in viewBox units, of a searching Eye: it sweeps
+/** Horizontal pupil offset, in sprite cells, of a searching Eye: it sweeps
  *  fast from side to side because the line it wants is out of sight. */
-export function searchOffset(timeMs, amplitude = SEARCH_SWEEP_PX) {
+export function searchOffset(timeMs, amplitude = SEARCH_SWEEP_CELLS) {
   const period = Math.max(1, SEARCH_SWEEP_PERIOD_MS);
   return Math.sin((Number(timeMs) || 0) / period) * Number(amplitude);
 }
 
+const CLAMP = (value, low, high) =>
+  value < low ? low : value > high ? high : value;
+
+/** The vertical half-height of the open socket at cell column `x`. */
+function socketHeight(x) {
+  const dx = (x + 0.5 - EYE_CX) / HALF_W;
+  if (dx <= -1 || dx >= 1) return 0;
+  return HALF_H * (1 - dx * dx);
+}
+
+/** Draws the flickering flames above the lids into an empty grid. */
+function drawFlames(grid, state, timeMs) {
+  const spec = FLAMES[state] ?? FLAMES.idle;
+  const step = Math.floor((Number(timeMs) || 0) / spec.stepMs);
+  const tongues = [
+    { x: 7, lift: 0 },
+    { x: 13, lift: 1 },
+    { x: 19, lift: 0 },
+  ];
+  tongues.forEach((tongue, index) => {
+    const height = spec.height + tongue.lift;
+    const top = Math.floor(EYE_CY - socketHeight(tongue.x)) - 1;
+    for (let j = 0; j < height; j++) {
+      const wobble = ((step + index * 2 + j) % 4) - 1;
+      const col = tongue.x + Math.round((wobble * (j + 1)) / 3);
+      const row = top - j;
+      if (col < 0 || col >= EYE_COLS || row < 0 || row >= EYE_ROWS) continue;
+      const at = row * EYE_COLS + col;
+      if (grid[at] !== EYE_COLORS.empty) continue;
+      grid[at] =
+        j === height - 1
+          ? EYE_COLORS.glow
+          : j === 0
+            ? EYE_COLORS.outer
+            : j < height - 2
+              ? EYE_COLORS.mid
+              : EYE_COLORS.core;
+    }
+  });
+}
+
+/** One frame of the pixel Eye as a grid of palette indices (0 = empty).
+ *  Pure and deterministic: the same input always draws the same frame.
+ *  - `gazeX`/`gazeY`: where the iris looks, in cells (snapped to the grid);
+ *  - `pupilRx`: pupil half-width in cells (the slit widens with attention);
+ *  - `blink`: 0 open .. 1 shut;
+ *  - `timeMs`: drives the flame flicker, one step per state interval. */
+export function pixelEye(input = {}) {
+  const state = String(input?.state ?? "idle");
+  const gazeX = CLAMP(Number(input?.gazeX) || 0, -MAX_GAZE_X, MAX_GAZE_X);
+  const gazeY = CLAMP(Number(input?.gazeY) || 0, -MAX_GAZE_Y, MAX_GAZE_Y);
+  const pupilRx = Math.max(
+    0.5,
+    Number(input?.pupilRx) || PUPIL_RX.idle,
+  );
+  const blink = CLAMP(Number(input?.blink) || 0, 0, 1);
+  const open = 1 - blink * 0.94;
+  const halo = EYE_COLORS[HALO[state] ?? "haloDim"];
+  const grid = new Uint8Array(EYE_COLS * EYE_ROWS);
+
+  // The iris moves in whole cells, as pixel art does. Cell centres sit at
+  // x + 0.5, so an even grid keeps the centre on the boundary of two columns
+  // and the slit spans both of them symmetrically.
+  const ix = Math.round(EYE_CX + gazeX);
+  const iy = Math.round(EYE_CY + gazeY);
+  const sparkX = ix - 3;
+  const sparkY = iy - 4;
+
+  for (let y = 0; y < EYE_ROWS; y++) {
+    for (let x = 0; x < EYE_COLS; x++) {
+      const px = x + 0.5;
+      const py = y + 0.5;
+      const at = y * EYE_COLS + x;
+      const height = socketHeight(x);
+      const axial = Math.abs(py - EYE_CY);
+
+      if (height > 0 && axial <= height * open) {
+        const ir = Math.hypot(px - ix, py - iy);
+        const slit =
+          ((px - ix) / pupilRx) ** 2 + ((py - iy) / PUPIL_RY) ** 2 <= 1;
+        if (slit) {
+          grid[at] = EYE_COLORS.pupil;
+        } else if (x === sparkX && y === sparkY && ir > pupilRx) {
+          grid[at] = EYE_COLORS.spark;
+        } else if (ir <= 2.6) {
+          grid[at] = EYE_COLORS.glow;
+        } else if (ir <= 4.4) {
+          grid[at] = EYE_COLORS.core;
+        } else if (ir <= 6.0) {
+          grid[at] = EYE_COLORS.mid;
+        } else if (ir <= 7.2) {
+          grid[at] = EYE_COLORS.outer;
+        } else if (ir <= 8.1) {
+          grid[at] = EYE_COLORS.rim;
+        } else {
+          grid[at] = EYE_COLORS.void;
+        }
+        continue;
+      }
+
+      if (height > 0) {
+        const beyond = axial - height * open;
+        if (beyond <= 1.0) {
+          grid[at] = py < EYE_CY ? EYE_COLORS.lidHot : EYE_COLORS.lid;
+          continue;
+        }
+        if (beyond <= 1.9) {
+          grid[at] = py < EYE_CY ? EYE_COLORS.lid : EYE_COLORS.lidDark;
+          continue;
+        }
+        if (beyond <= 3.4 && (x + y) % 2 === 0) {
+          grid[at] = halo;
+          continue;
+        }
+      } else if (
+        Math.abs(px - EYE_CX) <= HALF_W + 2.5 &&
+        axial <= HALF_H + 1.2 &&
+        (x + y) % 2 === 0
+      ) {
+        // The dithered halo past the pointed corners of the socket.
+        grid[at] = halo;
+      }
+    }
+  }
+
+  drawFlames(grid, state, Number(input?.timeMs) || 0);
+  return grid;
+}
+
 /* ---------- DOM ---------- */
 
-const LID_CENTER = { x: 60, y: 61 };
 const EMPTY_STATUS = {
   turnActive: false,
   activity: "",
@@ -441,14 +604,14 @@ function mountEye(element, coddy) {
   root.hidden = true;
   root.dataset.state = "idle";
   root.setAttribute("aria-hidden", "true");
-  root.innerHTML = EYE_MARKUP;
+  const canvas = doc.createElement("canvas");
+  canvas.className = "se-canvas";
+  canvas.setAttribute("aria-hidden", "true");
+  root.append(canvas);
   element.append(root);
 
-  const gazeEl = root.querySelector(".se-gaze");
-  const lidsEl = root.querySelector(".se-lids");
-  const pupilEl = root.querySelector(".se-pupil");
-  const pupilCoreEl = root.querySelector(".se-pupil-core");
-
+  let ctx = null;
+  let cellPx = 0;
   let stopped = false;
   let frame = 0;
   let lastTickAt = 0;
@@ -476,6 +639,44 @@ function mountEye(element, coddy) {
     pointer = null;
     dirty = true;
   };
+
+  /** Sizes the backing store to a whole number of device pixels per cell so
+   *  every sprite pixel stays a crisp square whatever the density is. */
+  function fitCanvas(sizePx) {
+    const dpr = win.devicePixelRatio || 1;
+    const next = Math.max(1, Math.round((sizePx * dpr) / EYE_COLS));
+    if (next === cellPx) return;
+    cellPx = next;
+    canvas.width = EYE_COLS * cellPx;
+    canvas.height = EYE_ROWS * cellPx;
+    ctx = canvas.getContext("2d");
+    if (ctx) ctx.imageSmoothingEnabled = false;
+  }
+
+  function paint(now, blink) {
+    if (!ctx || root.hidden) return;
+    const grid = pixelEye({
+      state,
+      gazeX: pose.x,
+      gazeY: pose.y,
+      pupilRx,
+      blink,
+      timeMs: now,
+    });
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    let lastColor = -1;
+    for (let index = 0; index < grid.length; index++) {
+      const cell = grid[index];
+      if (!cell) continue;
+      if (cell !== lastColor) {
+        ctx.fillStyle = EYE_PALETTE[cell] || "#000";
+        lastColor = cell;
+      }
+      const x = index % EYE_COLS;
+      const y = (index - x) / EYE_COLS;
+      ctx.fillRect(x * cellPx, y * cellPx, cellPx, cellPx);
+    }
+  }
 
   function measure(now) {
     measuredAt = now;
@@ -547,6 +748,7 @@ function mountEye(element, coddy) {
     }
     root.style.width = `${size}px`;
     root.style.height = `${size}px`;
+    fitCanvas(size);
     boxTarget = { x: place.x, y: place.y };
     if (!box) {
       box = { ...boxTarget };
@@ -558,7 +760,7 @@ function mountEye(element, coddy) {
     let point = null;
     if (nextState === "searching") {
       // The newest line is out of sight: the Eye sweeps from side to side.
-      target = { x: searchOffset(now), y: 3.5 };
+      target = { x: searchOffset(now), y: 0.9 };
       return;
     }
     if (nextState === "demand" && card) {
@@ -604,39 +806,22 @@ function mountEye(element, coddy) {
       x: approach(pose.x, goal.x, delta),
       y: approach(pose.y, goal.y, delta),
     };
-    gazeEl.setAttribute(
-      "transform",
-      `translate(${pose.x.toFixed(2)} ${pose.y.toFixed(2)})`,
-    );
 
-    const nextRx = approach(pupilRx, pupilRadiusFor(state), delta, PUPIL_HALF_LIFE_MS);
-    if (Math.abs(nextRx - pupilRx) > 0.02) {
-      pupilRx = nextRx;
-      pupilEl.setAttribute("rx", pupilRx.toFixed(2));
-      pupilCoreEl.setAttribute("rx", (pupilRx * 0.45).toFixed(2));
-    }
+    pupilRx = approach(pupilRx, pupilRadiusFor(state), delta, PUPIL_HALF_LIFE_MS);
 
+    let blink = 0;
     if (blinkAllowed(state)) {
       if (now >= nextBlinkAt) {
         blinkStart = now;
         nextBlinkAt =
           now + BLINK_MIN_GAP_MS + Math.random() * (BLINK_MAX_GAP_MS - BLINK_MIN_GAP_MS);
       }
-      const blink = blinkStart ? blinkAmount(now - blinkStart) : 0;
-      if (blink > 0) {
-        const scaleY = 1 - 0.93 * blink;
-        lidsEl.setAttribute(
-          "transform",
-          `translate(${LID_CENTER.x} ${LID_CENTER.y}) scale(1 ${scaleY.toFixed(3)}) translate(-${LID_CENTER.x} -${LID_CENTER.y})`,
-        );
-      } else {
-        lidsEl.removeAttribute("transform");
-      }
+      blink = blinkStart ? blinkAmount(now - blinkStart) : 0;
     } else {
       blinkStart = 0;
       nextBlinkAt = Math.max(nextBlinkAt, now + BLINK_MIN_GAP_MS);
-      lidsEl.removeAttribute("transform");
     }
+    paint(now, blink);
   }
 
   const observer = new win.MutationObserver(markDirty);

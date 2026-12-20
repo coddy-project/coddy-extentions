@@ -16,11 +16,11 @@
   display: none;
 }
 
-.se-svg {
+.se-canvas {
   display: block;
   width: 100%;
   height: 100%;
-  overflow: visible;
+  image-rendering: pixelated;
 }
 
 .se-halo {

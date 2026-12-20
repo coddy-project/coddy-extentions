@@ -396,14 +396,14 @@ test("sauron eye watches the writing tip while the chat writes", () => {
 
 test("sauron eye clamps the pupil to its socket and saturates with distance", () => {
   const far = sauronEye.gazeOffset({ x: 0, y: 0 }, { x: -1000, y: 0 });
-  expect(far.x).toBeCloseTo(-16);
+  expect(far.x).toBeCloseTo(-4);
   expect(far.y).toBeCloseTo(0);
   const near = sauronEye.gazeOffset({ x: 0, y: 0 }, { x: -40, y: 0 });
   expect(Math.abs(near.x)).toBeGreaterThan(0);
   expect(Math.abs(near.x)).toBeLessThan(Math.abs(far.x));
   const down = sauronEye.gazeOffset({ x: 0, y: 0 }, { x: 0, y: 400 });
-  expect(down.y).toBeGreaterThan(7);
-  expect(down.y).toBeLessThanOrEqual(10);
+  expect(down.y).toBeGreaterThan(1.8);
+  expect(down.y).toBeLessThanOrEqual(2.4);
   expect(sauronEye.gazeOffset({ x: 5, y: 5 }, { x: 5, y: 5 })).toEqual({
     x: 0,
     y: 0,
@@ -470,8 +470,8 @@ test("sauron eye blinks shut and drifts while idle", () => {
   expect(sauronEye.blinkAmount(4000)).toBe(0);
   for (const at of [0, 800, 1400, 2400]) {
     const drift = sauronEye.driftOffset(at);
-    expect(Math.abs(drift.x)).toBeLessThanOrEqual(4);
-    expect(Math.abs(drift.y)).toBeLessThanOrEqual(3);
+    expect(Math.abs(drift.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(drift.y)).toBeLessThanOrEqual(0.8);
   }
 });
 
@@ -561,9 +561,120 @@ test("sauron eye reads along a resting line and sweeps when searching", () => {
     const fraction = sauronEye.scanFraction(at);
     expect(fraction).toBeGreaterThanOrEqual(0);
     expect(fraction).toBeLessThanOrEqual(1);
-    expect(Math.abs(sauronEye.searchOffset(at))).toBeLessThanOrEqual(15);
+    expect(Math.abs(sauronEye.searchOffset(at))).toBeLessThanOrEqual(3.2);
   }
   expect(sauronEye.searchOffset(0)).toBe(0);
-  expect(sauronEye.searchOffset(220 * Math.PI * 0.5)).toBeCloseTo(15);
-  expect(sauronEye.searchOffset(220 * Math.PI * 1.5)).toBeCloseTo(-15);
+  expect(sauronEye.searchOffset(220 * Math.PI * 0.5)).toBeCloseTo(3.2);
+  expect(sauronEye.searchOffset(220 * Math.PI * 1.5)).toBeCloseTo(-3.2);
+});
+
+function pixelCounts(grid) {
+  const counts = {};
+  for (const cell of grid) counts[cell] = (counts[cell] ?? 0) + 1;
+  return counts;
+}
+
+test("sauron eye draws a pixel sprite with a dark slit pupil in the socket", () => {
+  const colors = sauronEye.EYE_COLORS;
+  expect(sauronEye.EYE_COLS).toBe(28);
+  expect(sauronEye.EYE_ROWS).toBe(28);
+  expect(sauronEye.EYE_PALETTE).toHaveLength(17);
+  for (const [name, index] of Object.entries(colors)) {
+    if (name === "empty") continue;
+    expect(typeof sauronEye.EYE_PALETTE[index]).toBe("string");
+    expect(sauronEye.EYE_PALETTE[index].length).toBeGreaterThan(3);
+  }
+
+  const grid = sauronEye.pixelEye({ state: "idle", timeMs: 0 });
+  expect(grid).toHaveLength(28 * 28);
+  for (const cell of grid) expect(cell).toBeLessThan(sauronEye.EYE_PALETTE.length);
+  const counts = pixelCounts(grid);
+  expect(counts[colors.pupil]).toBeGreaterThan(10);
+  expect(counts[colors.core] ?? 0).toBeGreaterThan(10);
+  expect(counts[colors.outer] ?? 0).toBeGreaterThan(10);
+  // The pupil is a slit at the socket's centre columns.
+  const centre = sauronEye.pixelEye({ state: "idle", timeMs: 0, blink: 0 });
+  expect(Array.from(centre).length).toBe(784);
+  expect(centre[16 * 28 + 13]).toBe(colors.pupil);
+  expect(centre[16 * 28 + 14]).toBe(colors.pupil);
+  // Deterministic: the same input is the same frame.
+  expect(Array.from(sauronEye.pixelEye({ state: "idle", timeMs: 1234 }))).toEqual(
+    Array.from(sauronEye.pixelEye({ state: "idle", timeMs: 1234 })),
+  );
+});
+
+test("sauron eye widens the pupil for a demand and shuts it for a blink", () => {
+  const colors = sauronEye.EYE_COLORS;
+  const idle = pixelCounts(
+    sauronEye.pixelEye({ state: "idle", pupilRx: sauronEye.pupilRadiusFor("idle") }),
+  );
+  const demand = pixelCounts(
+    sauronEye.pixelEye({ state: "demand", pupilRx: sauronEye.pupilRadiusFor("demand") }),
+  );
+  expect(demand[colors.pupil]).toBeGreaterThan(idle[colors.pupil] * 2);
+  const shut = pixelCounts(sauronEye.pixelEye({ state: "idle", blink: 1 }));
+  expect(shut[colors.pupil] ?? 0).toBe(0);
+  // The socket is shut: nothing of the iris shows inside it (flames above the
+  // lids keep burning, so only the socket rows are checked).
+  const shutInside = Array.from(sauronEye.pixelEye({ state: "idle", blink: 1 }))
+    .slice(10 * 28, 22 * 28)
+    .filter(
+      (cell) =>
+        cell === colors.core ||
+        cell === colors.mid ||
+        cell === colors.outer ||
+        cell === colors.glow,
+    );
+  expect(shutInside).toHaveLength(0);
+  const open = pixelCounts(sauronEye.pixelEye({ state: "idle", blink: 0 }));
+  expect(open[colors.lid] + open[colors.lidHot]).toBeGreaterThan(20);
+});
+
+test("sauron eye moves the pixel iris with the gaze and fires the flames", () => {
+  const colors = sauronEye.EYE_COLORS;
+  const centreOf = (grid, wanted) => {
+    let sum = 0;
+    let count = 0;
+    for (let i = 0; i < grid.length; i++) {
+      if (grid[i] !== wanted) continue;
+      sum += i % 28;
+      count++;
+    }
+    return count ? sum / count : 0;
+  };
+  const left = sauronEye.pixelEye({ state: "idle", gazeX: -4, gazeY: 0 });
+  const right = sauronEye.pixelEye({ state: "idle", gazeX: 4, gazeY: 0 });
+  expect(centreOf(right, colors.pupil)).toBeGreaterThan(centreOf(left, colors.pupil) + 4);
+  // Gaze is clamped to the socket.
+  expect(
+    Array.from(sauronEye.pixelEye({ state: "idle", gazeX: 99 })).join(","),
+  ).toBe(Array.from(sauronEye.pixelEye({ state: "idle", gazeX: 4 })).join(","));
+
+  const flame = (timeMs) => {
+    const grid = sauronEye.pixelEye({ state: "writing", timeMs });
+    let lit = 0;
+    for (let y = 0; y < 7; y++) {
+      for (let x = 0; x < 28; x++) {
+        const cell = grid[y * 28 + x];
+        if (
+          cell === colors.glow ||
+          cell === colors.core ||
+          cell === colors.mid ||
+          cell === colors.outer
+        ) {
+          lit++;
+        }
+      }
+    }
+    return lit;
+  };
+  expect(flame(0)).toBeGreaterThan(0);
+  const frames = [0, 75, 150, 225].map(flame);
+  expect(new Set(frames).size).toBeGreaterThan(1);
+  const idleFlame = sauronEye.pixelEye({ state: "idle", timeMs: 0 });
+  const writingFlame = sauronEye.pixelEye({ state: "writing", timeMs: 0 });
+  expect(flame(0)).toBeGreaterThan(0);
+  expect(Array.from(writingFlame).join(",")).not.toBe(
+    Array.from(idleFlame).join(","),
+  );
 });

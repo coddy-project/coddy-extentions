@@ -2,6 +2,8 @@
 
 A lidless fiery eye that floats beside the chat and watches the session. On a wide screen it sits in the right margin and glides to the height of the line it watches; on a narrow one it keeps the top-right corner of the transcript and only its pupil moves.
 
+The Eye is pixel art: a 28x28 sprite drawn on a canvas with crisp, unsmoothed cells, animated every frame. The three flames flicker, the lids blink, the slit pupil narrows and widens, and the iris snaps across the socket cell by cell.
+
 The session's state becomes the Eye's manners. It half-drowses and blinks while the chat is quiet, scans the line being read, follows the pointer over the transcript, turns to the composer while a draft is held, burns and locks on the writing tip while an answer streams, watches the newest row while a turn works, and burns red with a wide pupil when a permission or question prompt waits for the operator. Anything pending keeps it open: the lidless Eye never blinks while there is something to watch.
 
 ![Eye of Sauron demonstration](screenshots/sauron-eye-demo.gif)
@@ -51,6 +53,7 @@ In the running web UI, open **Settings → Extensions**, install the ZIP, inspec
 ## How it works
 
 - The eye opens through `coddy.ui.openOverlay`, so the host draws no scrim, no focus trap and no title bar over it. Its own box is `position: fixed`, `pointer-events: none` and `aria-hidden`, and it is the only extension element on the screen.
+- The sprite is one `<canvas>` of 28x28 cells. `pixelEye({state, gazeX, gazeY, pupilRx, blink, timeMs})` is a pure frame builder: it fills a grid of 17 palette indices (`EYE_PALETTE`: socket void, lid shades, four iris bands, a bright iris glow, the dark slit pupil, spark and four `rgba` halo shades) and never touches the DOM. The almond socket is `HALF_H * (1 - dx^2)` tall per column, the iris is a disc clipped by the socket, the pupil a slit ellipse whose half-width is `pupilRadiusFor(state)`, and the rest of the socket is void or a dithered halo. Flames are drawn over the lids, one flicker step per state (`FLAMES`: 170ms idle to 60ms demand). Canvas backing size is a whole number of CSS-free device pixels per cell (`Math.round(size * devicePixelRatio / 28)`), so the cells stay square at any density; `image-rendering: pixelated` keeps the canvas crisp if the layout scales it.
 - Each measurement reads the transcript viewport (`#messages.chat-scroll`, falling back to `.chat-scroll`) and `.messages-inner`, then picks the rows of `[data-row-id]` that intersect that viewport. For the nearest row it collects the client rects of every visible text node with `Range.getClientRects()` and folds rects that share a vertical centre into one rect per rendered line (`linesFromRects`).
 - The watched line is the line nearest the anchor (`watchedLineIndex`). The anchor is the pointer while the pointer is inside the transcript in the resting state, otherwise `anchorYFor`: 26px above the bottom of the viewport while a turn runs, and 42% down the viewport while it does not.
 - `eyeStateFor` turns the session into one of six states from `coddy.chat.status()` (`turnActive`, `activity`, `permissionPending`, `questionPending`), the scroll position (`isAtBottom`: the scrolled gap of the transcript or of the document on the stacked shell) and the composer draft (`coddy.composer.getText()`):
@@ -86,6 +89,6 @@ API 1 UI extension (`0.1.0`). It declares the `ui.pages` feature and the `ui.pag
 | File | Purpose |
 | --- | --- |
 | `manifest.json` | Package identity, permission and compatibility declarations. |
-| `main.js` | The extension: pure line, state, gaze and placement helpers exported for `test/examples.test.ts`, the overlay mount, measurement loop, pupil and blink. |
-| `style.css` | The eye box: halo pulse, flame flicker, hover bob, one attention state per `data-state` and the reduced-motion override. |
+| `main.js` | The extension: the pure pixel frame builder `pixelEye` with its palette, line, state, gaze and placement helpers exported for `test/examples.test.ts`, the overlay mount, the measurement loop and the canvas painter. |
+| `style.css` | The eye box: pixelated canvas, per-`data-state` drop-shadow glow, hover bob and the reduced-motion override. |
 | `screenshots/` | The demo GIF and the captures the README embeds; never part of the ZIP. |
