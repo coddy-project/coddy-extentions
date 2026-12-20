@@ -555,6 +555,35 @@ export function clipRectToBand(rect, top, bottom) {
   };
 }
 
+/** Clips a rendered line to the text column horizontally and to the visible
+ *  band vertically, returning null when nothing of it is inside. A line the
+ *  host clips with ellipsis or its own horizontal scroll (a long command, a
+ *  wide code row) still reports its full text rect far past the column, and
+ *  without this the ray would aim outside the text - even past the Eye. */
+export function clampLineToColumn(line, left, right, top, bottom) {
+  const l = Number(line?.left);
+  const r = Number(line?.right);
+  const t = Number(line?.top);
+  const b = Number(line?.bottom);
+  if (![l, r, t, b].every(Number.isFinite)) return null;
+  const lo = Math.max(l, Number(left));
+  const hi = Math.min(r, Number(right));
+  const loY = Math.max(t, Number(top));
+  const hiY = Math.min(b, Number(bottom));
+  const width = hi - lo;
+  const height = hiY - loY;
+  if (!(width >= 1 && height >= 1)) return null;
+  return {
+    left: lo,
+    right: hi,
+    top: loY,
+    bottom: hiY,
+    width,
+    height,
+    center: (loY + hiY) / 2,
+  };
+}
+
 /** Whether the pointer rests on the transcript text: inside the visible
  *  band and within the message column, neither in the margin nor over the
  *  composer or the header. */
@@ -1286,18 +1315,26 @@ function mountEye(element, coddy) {
     // rides it and the spotlight darts fast along it.
     const dartLine = focused && pointer ? watchedLine(rows, pointer.y, doc) : null;
     dart = dartLine
-      ? {
-          left: dartLine.left,
-          right: dartLine.right,
-          top: dartLine.top,
-          bottom: dartLine.bottom,
-          center: dartLine.center,
-          height: dartLine.bottom - dartLine.top,
-        }
+      ? clampLineToColumn(
+          dartLine,
+          column.left + 2,
+          column.right - 2,
+          viewport.top + 2,
+          viewport.bottom - 2,
+        )
       : null;
 
     const card = nextState === "demand" ? promptCard(doc, viewport) : null;
-    const line = card ? null : watchedLine(rows, anchorY, doc);
+    const rawLine = card ? null : watchedLine(rows, anchorY, doc);
+    const line = rawLine
+      ? clampLineToColumn(
+          rawLine,
+          column.left + 2,
+          column.right - 2,
+          viewport.top + 2,
+          viewport.bottom - 2,
+        )
+      : null;
     const watchedCenter = card ? card.center : line ? line.center : null;
     const focusCenter = dart ? dart.center : watchedCenter;
     const placeCenter =

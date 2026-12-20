@@ -933,6 +933,43 @@ test("sauron eye ignores thoughts from an earlier turn", () => {
   expect(sauronEye.activityRayRows(rows.slice(0, 1), view, 1)).toEqual([]);
 });
 
+test("sauron eye clamps a line to the text column so the ray never flies out", () => {
+  // A long command clipped by CSS ellipsis still reports its full text rect
+  // far past the column and even past the Eye at the right margin.
+  const longLine = { left: 240, right: 2600, top: 300, bottom: 320, center: 310 };
+  const fit = sauronEye.clampLineToColumn(longLine, 224, 1140, 74, 719);
+  expect(fit).toEqual({
+    left: 240,
+    right: 1140,
+    top: 300,
+    bottom: 320,
+    width: 900,
+    height: 20,
+    center: 310,
+  });
+  // The whole sweep stays in the column, left of the Eye in the margin.
+  for (const fraction of [0, 0.5, 1]) {
+    const point = sauronEye.spotlightPoint(fit, fraction);
+    expect(point.x).toBeGreaterThanOrEqual(240);
+    expect(point.x).toBeLessThanOrEqual(1140);
+    expect(point.x).toBeLessThan(1152);
+  }
+  // A line partly behind the composer keeps only its visible strip.
+  const tall = { left: 300, right: 500, top: 700, bottom: 780, center: 740 };
+  const fitTall = sauronEye.clampLineToColumn(tall, 224, 1140, 74, 719);
+  expect(fitTall.top).toBe(700);
+  expect(fitTall.bottom).toBe(719);
+  expect(fitTall.height).toBe(19);
+  // Nothing inside the column or the band: no target at all.
+  expect(
+    sauronEye.clampLineToColumn({ left: 1200, right: 2600, top: 300, bottom: 320 }, 224, 1140, 74, 719),
+  ).toBeNull();
+  expect(
+    sauronEye.clampLineToColumn({ left: 240, right: 900, top: 760, bottom: 780 }, 224, 1140, 74, 719),
+  ).toBeNull();
+  expect(sauronEye.clampLineToColumn(null, 224, 1140, 74, 719)).toBeNull();
+});
+
 test("sauron eye is calm outside the text and excited on it", () => {
   const band = { top: 72, bottom: 721 };
   const column = { left: 222, right: 1142 };
