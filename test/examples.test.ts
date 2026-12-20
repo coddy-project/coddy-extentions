@@ -28,6 +28,8 @@ import * as neuraldeepStability from "../neuraldeep-stability/main.js";
 import * as hiveReplay from "../hive-replay/main.js";
 // @ts-expect-error - JavaScript example, no generated declaration module
 import * as notesTasks from "../notes-tasks/main.js";
+// @ts-expect-error - JavaScript example, no generated declaration module
+import * as sauronEye from "../sauron-eye/main.js";
 
 vi.mock("coddy-remote-env", () => ({
   requireEnvironmentReload: vi.fn(),
@@ -48,6 +50,8 @@ const modules = {
   "neuraldeep-stability": neuraldeepStability,
   "hive-replay": hiveReplay,
   "notes-tasks": notesTasks,
+// @ts-expect-error - JavaScript example, no generated declaration module
+  "sauron-eye": sauronEye,
 };
 const runtimes: ExtensionRuntime[] = [];
 
@@ -351,4 +355,122 @@ test("hive replay keeps at most twelve live cells and folds finishers into the c
   expect(final.foldedCount).toBeGreaterThan(100);
   expect(final.folded.has("task-0200")).toBe(false);
   expect(final.visible.has("task-0200")).toBe(true);
+});
+
+test("sauron eye folds wrapped text rects into one rect per rendered line", () => {
+  const lines = sauronEye.linesFromRects([
+    { left: 40, right: 300, top: 100, bottom: 120 },
+    { left: 40, right: 420, top: 100.5, bottom: 120.5 },
+    { left: 40, right: 260, top: 124, bottom: 144 },
+    { left: 40, right: 40, top: 124, bottom: 144 },
+    { left: 40, right: 180, top: 20, bottom: 40 },
+  ]);
+  expect(lines).toHaveLength(3);
+  expect(lines.map((line: any) => line.top)).toEqual([20, 100, 124]);
+  expect(lines[1]).toMatchObject({ left: 40, right: 420 });
+  expect(lines[2]).toMatchObject({ left: 40, right: 260 });
+  expect(sauronEye.linesFromRects([])).toEqual([]);
+});
+
+test("sauron eye watches the line nearest its anchor", () => {
+  const lines = [
+    { left: 0, right: 200, top: 100, bottom: 120, center: 110 },
+    { left: 0, right: 260, top: 130, bottom: 150, center: 140 },
+    { left: 0, right: 180, top: 160, bottom: 180, center: 170 },
+  ];
+  expect(sauronEye.watchedLineIndex(lines, 138)).toBe(1);
+  expect(sauronEye.watchedLineIndex(lines, 0)).toBe(0);
+  expect(sauronEye.watchedLineIndex(lines, 400)).toBe(2);
+  expect(sauronEye.watchedLineIndex([], 100)).toBe(-1);
+});
+
+test("sauron eye watches the writing tip while the chat writes", () => {
+  const viewport = { top: 60, bottom: 760, height: 700 };
+  expect(sauronEye.anchorYFor(viewport, false)).toBeCloseTo(60 + 700 * 0.42);
+  expect(sauronEye.anchorYFor(viewport, true)).toBe(760 - 26);
+  expect(
+    sauronEye.lineTarget({ left: 40, right: 320, top: 100, bottom: 120 }),
+  ).toEqual({ x: 320, y: 110 });
+  expect(sauronEye.lineTarget(null)).toBeNull();
+});
+
+test("sauron eye clamps the pupil to its socket and saturates with distance", () => {
+  const far = sauronEye.gazeOffset({ x: 0, y: 0 }, { x: -1000, y: 0 });
+  expect(far.x).toBeCloseTo(-16);
+  expect(far.y).toBeCloseTo(0);
+  const near = sauronEye.gazeOffset({ x: 0, y: 0 }, { x: -40, y: 0 });
+  expect(Math.abs(near.x)).toBeGreaterThan(0);
+  expect(Math.abs(near.x)).toBeLessThan(Math.abs(far.x));
+  const down = sauronEye.gazeOffset({ x: 0, y: 0 }, { x: 0, y: 400 });
+  expect(down.y).toBeGreaterThan(7);
+  expect(down.y).toBeLessThanOrEqual(10);
+  expect(sauronEye.gazeOffset({ x: 5, y: 5 }, { x: 5, y: 5 })).toEqual({
+    x: 0,
+    y: 0,
+    distance: 0,
+  });
+});
+
+test("sauron eye smooths its gaze frame-rate independently", () => {
+  expect(sauronEye.approach(0, 10, 0)).toBe(0);
+  expect(sauronEye.approach(0, 10, 110, 110)).toBeCloseTo(5);
+  // A stall of any length counts as the 250ms the smoothing step allows.
+  expect(sauronEye.approach(0, 10, 990, 110)).toBeCloseTo(
+    sauronEye.approach(0, 10, 250, 110),
+  );
+  expect(sauronEye.approach(4, Number.NaN, 16)).toBe(4);
+  const slow = sauronEye.approach(0, 10, 16, 300);
+  const fast = sauronEye.approach(0, 10, 16, 60);
+  expect(fast).toBeGreaterThan(slow);
+});
+
+test("sauron eye rides the right margin when it fits and stays inside otherwise", () => {
+  const wide = sauronEye.eyePlacement({
+    size: 104,
+    gap: 16,
+    viewWidth: 1280,
+    viewHeight: 900,
+    columnRight: 900,
+    columnTop: 60,
+    columnBottom: 820,
+    lineCenter: 400,
+  });
+  expect(wide).toEqual({ x: 916, y: 348, inMargin: true });
+  const narrow = sauronEye.eyePlacement({
+    size: 68,
+    gap: 16,
+    viewWidth: 390,
+    viewHeight: 844,
+    columnRight: 390,
+    columnTop: 60,
+    columnBottom: 700,
+    lineCenter: 400,
+  });
+  expect(narrow.inMargin).toBe(false);
+  expect(narrow.x).toBe(306);
+  expect(narrow.y).toBe(68);
+  const clamped = sauronEye.eyePlacement({
+    size: 104,
+    gap: 16,
+    viewWidth: 1280,
+    viewHeight: 900,
+    columnRight: 900,
+    columnTop: 60,
+    columnBottom: 150,
+    lineCenter: 900,
+  });
+  // A column shorter than the eye keeps it at the column's top edge.
+  expect(clamped.y).toBe(68);
+});
+
+test("sauron eye blinks shut and drifts while idle", () => {
+  expect(sauronEye.blinkAmount(0)).toBe(0);
+  expect(sauronEye.blinkAmount(190 * 0.4)).toBeCloseTo(1);
+  expect(sauronEye.blinkAmount(190)).toBe(0);
+  expect(sauronEye.blinkAmount(4000)).toBe(0);
+  for (const at of [0, 800, 1400, 2400]) {
+    const drift = sauronEye.driftOffset(at);
+    expect(Math.abs(drift.x)).toBeLessThanOrEqual(4);
+    expect(Math.abs(drift.y)).toBeLessThanOrEqual(3);
+  }
 });

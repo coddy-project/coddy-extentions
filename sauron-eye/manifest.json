@@ -1,0 +1,10 @@
+{
+  "api": 1,
+  "id": "sauron-eye",
+  "name": "Eye of Sauron",
+  "version": "0.1.0",
+  "description": "A lidless fiery eye beside the chat whose pupil follows the transcript line being read or written.",
+  "permissions": ["ui.page"],
+  "required_features": ["ui.pages"],
+  "ui": { "entry": "main.js", "styles": ["style.css"] }
+}

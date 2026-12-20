@@ -1,0 +1,93 @@
+/* Eye of Sauron: the floating eye box. The extension positions it from
+   JavaScript, so only the look and the idle motion live here. */
+
+.se-eye {
+  position: fixed;
+  width: 104px;
+  height: 104px;
+  z-index: 1251;
+  pointer-events: none;
+  filter: drop-shadow(0 6px 18px rgba(255, 92, 0, 0.35));
+  animation: se-bob 6.4s ease-in-out infinite;
+  will-change: transform;
+}
+.se-eye[hidden] {
+  display: none;
+}
+
+.se-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.se-halo {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: se-pulse 3.4s ease-in-out infinite;
+}
+
+.se-flame {
+  fill: url(#se-rim-grad);
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: se-flicker 2.4s ease-in-out infinite;
+}
+.se-flame:nth-of-type(2) {
+  animation-delay: -0.8s;
+}
+.se-flame:nth-of-type(3) {
+  animation-delay: -1.6s;
+}
+
+/* While the chat writes, the eye burns hotter and the fire licks faster. */
+.se-eye--burning {
+  filter: drop-shadow(0 0 24px rgba(255, 106, 0, 0.75));
+}
+.se-eye--burning .se-halo {
+  animation-duration: 1.5s;
+}
+.se-eye--burning .se-flame {
+  animation-duration: 1.05s;
+}
+
+@keyframes se-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes se-pulse {
+  0%,
+  100% {
+    opacity: 0.62;
+  }
+  50% {
+    opacity: 0.95;
+  }
+}
+
+@keyframes se-flicker {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(0.92, 0.9);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.05, 1.2);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .se-eye,
+  .se-halo,
+  .se-flame {
+    animation: none;
+  }
+}
