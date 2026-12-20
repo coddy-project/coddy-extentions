@@ -1029,39 +1029,101 @@ test("sauron eye is calm outside the text and excited on it", () => {
   );
 });
 
-test("sauron eye darts fast over the line under a pointer on the text", () => {
-  // A sharp square wave: one side of the line per half period (130ms).
-  expect(sauronEye.dartFraction(0)).toBe(0);
-  expect(sauronEye.dartFraction(129)).toBe(0);
-  expect(sauronEye.dartFraction(130)).toBe(1);
-  expect(sauronEye.dartFraction(259)).toBe(1);
-  expect(sauronEye.dartFraction(260)).toBe(0);
-  expect(sauronEye.dartFraction(390)).toBe(1);
-  for (const at of [-10, 0, 33, 120, 250, 777]) {
-    const value = sauronEye.dartFraction(at);
-    expect(value === 0 || value === 1).toBe(true);
+test("sauron eye spotlight darts fast along the hovered line", () => {
+  // The fast sweep is a 620ms round trip: a side every 310ms.
+  expect(sauronEye.dartSweep(0)).toBe(0);
+  expect(sauronEye.dartSweep(155)).toBeCloseTo(0.5);
+  expect(sauronEye.dartSweep(310)).toBeCloseTo(1);
+  expect(sauronEye.dartSweep(465)).toBeCloseTo(0.5);
+  expect(sauronEye.dartSweep(620)).toBeCloseTo(0);
+  expect(sauronEye.dartSweep(930)).toBeCloseTo(1);
+  // Far faster than the 7s sweep of the spotlight on a thought row.
+  expect(sauronEye.dartSweep(310, 7000)).toBeLessThan(0.1);
+  for (const at of [0, 40, 120, 260, 400, 590, 900]) {
+    const value = sauronEye.dartSweep(at);
+    expect(value).toBeGreaterThanOrEqual(0);
+    expect(value).toBeLessThanOrEqual(1);
   }
-  // About 7-8 side switches a second, far faster than the resting scan.
-  let flips = 0;
-  let prev = sauronEye.dartFraction(0);
+  // Each round trip crosses the line twice in about a second.
+  let peakCrossings = 0;
+  let prev = sauronEye.dartSweep(0);
   for (let at = 20; at <= 2000; at += 20) {
-    const cur = sauronEye.dartFraction(at);
-    if (cur !== prev) flips++;
+    const cur = sauronEye.dartSweep(at);
+    if ((prev < 0.5 && cur >= 0.5) || (prev >= 0.5 && cur < 0.5)) peakCrossings++;
     prev = cur;
   }
-  expect(flips).toBeGreaterThanOrEqual(7);
-  expect(flips).toBeLessThanOrEqual(16);
+  expect(peakCrossings).toBeGreaterThanOrEqual(6);
+});
 
-  // The darting gaze swings across the socket: 0 throws the pupil to the
-  // left end, 1 to the right end, with a small tilt the other way.
-  const left = sauronEye.dartGaze(0);
-  const right = sauronEye.dartGaze(1);
-  expect(left.x).toBeCloseTo(-3.8);
-  expect(right.x).toBeCloseTo(3.8);
-  expect(left.y).toBeCloseTo(1.1);
-  expect(right.y).toBeCloseTo(0.3);
-  expect(sauronEye.dartGaze(0, 3).x).toBeCloseTo(-2.85);
-  expect(sauronEye.dartGaze(1, 3).x).toBeCloseTo(2.85);
-  // The two sides of the swing sit far apart, so the pupil visibly jumps.
-  expect(right.x - left.x).toBeGreaterThan(6);
+test("sauron eye focus darts toward the line with the ray", () => {
+  const base = { x: -3.8, y: 0.6 };
+  const start = sauronEye.dartLook(0, base);
+  const end = sauronEye.dartLook(1, base);
+  expect(start.x).toBeCloseTo(-4);
+  expect(end.x).toBeCloseTo(-2.6);
+  expect(start.y).toBeCloseTo(0.2);
+  expect(end.y).toBeCloseTo(1);
+  // It slides with the ray: further along the line means closer to its end,
+  // and it stays on the text's side of the socket, never flipping over.
+  expect(start.x).toBeLessThan(end.x);
+  expect(end.x).toBeLessThan(0);
+  expect(start.y).toBeLessThan(end.y);
+  expect(end.x - start.x).toBeGreaterThan(1);
+  // Mid-sweep it sits exactly on the gaze toward the lit spot.
+  expect(sauronEye.dartLook(0.5, base)).toEqual({ x: -3.8, y: 0.6 });
+  // Clamped to the gaze range at both axes.
+  expect(sauronEye.dartLook(1, { x: 4, y: 2.4 })).toEqual({ x: 4, y: 2.4 });
+  expect(sauronEye.dartLook(0, { x: -4, y: -2.4 })).toEqual({ x: -4, y: -2.4 });
+  expect(sauronEye.dartLook(9, base)).toEqual(end);
+  expect(sauronEye.dartLook(-3, base)).toEqual(start);
+});
+
+test("sauron eye cursor is an arrow whose head is the burning eye", () => {
+  const calm = sauronEye.cursorPixels(false);
+  const hot = sauronEye.cursorPixels(true);
+  expect(sauronEye.CURSOR_COLS).toBe(20);
+  expect(sauronEye.CURSOR_ROWS).toBe(22);
+  expect(sauronEye.CURSOR_HOTSPOT).toEqual({ x: 1, y: 1 });
+  const at = (cells: any[], x: number, y: number) =>
+    cells.find((c) => c.x === x && c.y === y);
+  // The arrow's tip sits on the hotspot.
+  expect(at(calm, 1, 1)).toBeTruthy();
+  const colors = new Set(calm.map((c: any) => c.color));
+  for (const color of [
+    "rgb(42,10,6)", // outline
+    "rgb(8,1,1)", // slit pupil
+    "rgb(255,251,224)", // spark
+    "rgb(255,106,0)", // iris
+    "rgb(255,171,36)", // iris mid
+    "rgb(255,215,102)", // iris core
+    "rgb(179,39,0)", // deep rim and tail darks
+  ]) {
+    expect(colors.has(color)).toBe(true);
+  }
+  // A dithered halo uses translucent fire colours (the "a" of rgba).
+  expect([...colors].some((c) => String(c).startsWith("rgba(255,"))).toBe(true);
+  for (const cell of calm) {
+    expect(cell.x).toBeGreaterThanOrEqual(0);
+    expect(cell.x).toBeLessThan(sauronEye.CURSOR_COLS);
+    expect(cell.y).toBeGreaterThanOrEqual(0);
+    expect(cell.y).toBeLessThan(sauronEye.CURSOR_ROWS);
+  }
+  // One colour per cell, no duplicates.
+  expect(new Set(calm.map((c: any) => `${c.x},${c.y}`)).size).toBe(calm.length);
+  // Excited widens the slit pupil and brightens the halo.
+  const pupil = (cells: any[]) =>
+    cells.filter((c) => c.color === "rgb(8,1,1)").length;
+  expect(pupil(hot)).toBeGreaterThan(pupil(calm));
+  const halos = (cells: any[]) =>
+    cells
+      .filter((c) => String(c.color).startsWith("rgba("))
+      .map((c) => c.color)
+      .join("|");
+  expect(halos(hot)).not.toBe(halos(calm));
+  // Deterministic, and the sprite leaves the grid corners empty.
+  expect(sauronEye.cursorPixels(false)).toEqual(calm);
+  expect(at(calm, 19, 21)).toBeUndefined();
+  // The tip's halo may reach the grid corner, the far corners stay empty.
+  expect(at(calm, 19, 0)).toBeUndefined();
+  expect(at(calm, 18, 21)).toBeUndefined();
 });

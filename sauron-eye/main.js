@@ -28,12 +28,13 @@ const BOTTOM_SLACK_PX = 48;
 const SEARCH_SWEEP_PERIOD_MS = 220;
 const SEARCH_SWEEP_CELLS = 3.2;
 const SCAN_PERIOD_MS = 1500;
-const DART_PERIOD_MS = 260;
-/** The darting pupil swings that share of the socket's gaze range each way,
- *  tilting a little down on the left side and up on the right. */
-const DART_GAZE_REACH = 0.95;
-const DART_GAZE_Y_LEFT = 1.1;
-const DART_GAZE_Y_RIGHT = 0.3;
+/** With the pointer on a text line the spotlight darts along that line in
+ *  a fast round trip instead of the slow 7s sweep on a thought row. */
+const SPOT_FAST_SWEEP_MS = 620;
+/** How far, in gaze cells, the focused pupil slides with the darting spot:
+ *  it stays aimed at the text and swings along the line with the ray. */
+const DART_SWING_X = 2.4;
+const DART_SWING_Y = 0.8;
 const BLINK_DURATION_MS = 190;
 const BLINK_MIN_GAP_MS = 4200;
 const BLINK_MAX_GAP_MS = 9000;
@@ -366,25 +367,113 @@ export function scanFraction(timeMs, periodMs = SCAN_PERIOD_MS) {
   return 0.5 + 0.5 * Math.sin((Number(timeMs) || 0) / period);
 }
 
-/** An excited Eye on the text does not read evenly: it darts from one end of
- *  the line to the other and back, a sharp square wave that switches side
- *  every half period (260ms round trip by default), as a fraction 0..1. */
-export function dartFraction(timeMs, periodMs = DART_PERIOD_MS) {
-  const period = Math.max(20, Number(periodMs) || DART_PERIOD_MS);
-  const phase = (Number(timeMs) || 0) / period;
-  const beat = phase - Math.floor(phase);
-  return beat < 0.5 ? 0 : 1;
+/** The excited sweep on the hovered line: the same triangle wave as the
+ *  spotlight, over the much shorter fast period. */
+export function dartSweep(timeMs, periodMs = SPOT_FAST_SWEEP_MS) {
+  return spotlightSweep(timeMs, periodMs);
 }
 
-/** Gaze offsets, in sprite cells, of an excited Eye darting along the text:
- *  fraction 0 swings the pupil to the far-left end across the socket and 1
- *  to the right end, with a slight tilt each way. */
-export function dartGaze(fraction, maxX = MAX_GAZE_X) {
-  const side = Number(fraction) ? 1 : -1;
+/** The gaze of the focused Eye on the hovered line: it looks at the lit spot
+ *  (`base`, the gaze offset toward it) and slides with the darting ray, a bit
+ *  further along the line at fraction 1 than at 0, clamped to the gaze range.
+ *  The slide keeps the pupil on the text's side of the socket. */
+export function dartLook(
+  fraction,
+  base,
+  maxX = MAX_GAZE_X,
+  maxY = MAX_GAZE_Y,
+) {
+  const side = Math.min(1, Math.max(0, Number(fraction) || 0)) - 0.5;
+  const x = (Number(base?.x) || 0) + side * DART_SWING_X;
+  const y = (Number(base?.y) || 0) + side * DART_SWING_Y;
   return {
-    x: side * Number(maxX) * DART_GAZE_REACH,
-    y: side > 0 ? DART_GAZE_Y_RIGHT : DART_GAZE_Y_LEFT,
+    x: Math.max(-Number(maxX), Math.min(Number(maxX), x)),
+    y: Math.max(-Number(maxY), Math.min(Number(maxY), y)),
   };
+}
+
+/* ---------- the Eye cursor ---------- */
+
+export const CURSOR_COLS = 20;
+export const CURSOR_ROWS = 22;
+/** The hotspot is the arrow's tip: the top-left corner of its wedge. */
+export const CURSOR_HOTSPOT = Object.freeze({ x: 1, y: 1 });
+
+const CURSOR_COLORS = {
+  outline: "rgb(42,10,6)",
+  core: "rgb(255,215,102)",
+  mid: "rgb(255,171,36)",
+  iris: "rgb(255,106,0)",
+  deep: "rgb(179,39,0)",
+  pupil: "rgb(8,1,1)",
+  spark: "rgb(255,251,224)",
+  haloCalm: ["rgba(255,106,0,0.28)", "rgba(255,170,40,0.15)"],
+  haloHot: ["rgba(255,140,30,0.45)", "rgba(255,190,60,0.25)"],
+};
+
+/** The Eye cursor sprite: an arrow pointing up-left whose head is the burning
+ *  iris with a slit pupil, a spark and a dithered halo, and whose tail is a
+ *  dashed ray. `excited` widens the slit and brightens the halo for the
+ *  pointer over controls. Returns `{ x, y, color }` cells in CSS colours. */
+export function cursorPixels(excited = false) {
+  const cols = CURSOR_COLS;
+  const rows = CURSOR_ROWS;
+  const head = { x: 5.2, y: 7.2, slitX: excited ? 1.8 : 1.35, slitY: 3.6 };
+  const halo = excited ? CURSOR_COLORS.haloHot : CURSOR_COLORS.haloCalm;
+  const filled = (x, y) => {
+    if (x < 1 || x >= cols - 1 || y < 1 || y >= rows - 1) return false;
+    if (y <= 11) return x <= y; // head: a wedge from the tip (1,1)
+    if (y <= 19) {
+      const start = 3 + (y - 12); // tail: a three-cell diagonal ray
+      return x >= start && x < start + 3;
+    }
+    return false;
+  };
+  const near = (x, y, reach) => {
+    for (let dy = -reach; dy <= reach; dy++) {
+      for (let dx = -reach; dx <= reach; dx++) {
+        if (Math.abs(dx) + Math.abs(dy) <= reach && filled(x + dx, y + dy)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  };
+  const cells = [];
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < cols; x++) {
+      let color = null;
+      if (filled(x, y)) {
+        const dx = x + 0.5 - head.x;
+        const dy = y + 0.5 - head.y;
+        const slit = (dx / head.slitX) ** 2 + (dy / head.slitY) ** 2 <= 1;
+        const radius = Math.hypot(dx, dy);
+        if (slit) {
+          color = CURSOR_COLORS.pupil;
+        } else if (x === 3 && y === 4) {
+          color = CURSOR_COLORS.spark;
+        } else if (y >= 12) {
+          // The tail keeps the ray's dashes.
+          color =
+            (x + y) % 4 < 2 ? CURSOR_COLORS.iris : CURSOR_COLORS.deep;
+        } else if (radius <= 2.2) {
+          color = CURSOR_COLORS.core;
+        } else if (radius <= 3.8) {
+          color = CURSOR_COLORS.mid;
+        } else if (radius <= 5.4) {
+          color = CURSOR_COLORS.iris;
+        } else {
+          color = CURSOR_COLORS.deep;
+        }
+      } else if (near(x, y, 1)) {
+        color = CURSOR_COLORS.outline;
+      } else if (near(x, y, 2)) {
+        color = (x + y) % 2 === 0 ? halo[0] : halo[1];
+      }
+      if (color) cells.push({ x, y, color });
+    }
+  }
+  return cells;
 }
 
 /** Horizontal pupil offset, in sprite cells, of a searching Eye: it sweeps
@@ -967,6 +1056,7 @@ function mountEye(element, coddy) {
   let spot = null;
   let spotStartAt = 0;
   let spotAim = null;
+  let rayRect = null;
   let eyeBox = null;
   let stopped = false;
   let frame = 0;
@@ -1062,7 +1152,7 @@ function mountEye(element, coddy) {
   function paintRays(now) {
     fitRays();
     if (!rayCtx) return;
-    if (!spot || !spotAim || !eyeBox) {
+    if (!rayRect || !spotAim || !eyeBox) {
       if (raysLit) {
         rayCtx.clearRect(0, 0, rayW, rayH);
         raysLit = false;
@@ -1099,7 +1189,7 @@ function mountEye(element, coddy) {
     // and dithered at its rim, that the screen blend turns into light on the
     // text underneath.
     const halfW = SPOT_HALF_W * dpr;
-    const halfH = Math.max(cell, (spot.rect.height / 2) * dpr);
+    const halfH = Math.max(cell, (rayRect.height / 2) * dpr);
     const left = Math.floor((aim.x - halfW) / cell) * cell;
     const right = Math.ceil((aim.x + halfW) / cell) * cell;
     const top = Math.floor((aim.y - halfH) / cell) * cell;
@@ -1133,6 +1223,7 @@ function mountEye(element, coddy) {
       target = null;
       spot = null;
       spotAim = null;
+      rayRect = null;
       dart = null;
       root.hidden = true;
       return;
@@ -1185,26 +1276,38 @@ function mountEye(element, coddy) {
         ? viewport.bottom
         : anchorYFor(viewport, watchingNewest);
 
-    const card = nextState === "demand" ? promptCard(doc, viewport) : null;
-    const line = card ? null : watchedLine(rows, anchorY, doc);
-    const watchedCenter = card ? card.center : line ? line.center : null;
-    const placeCenter =
-      nextState === "summoned"
-        ? viewport.bottom
-        : watchedCenter === null
-          ? null
-          : watchedCenter - LINE_HOVER_PX;
-
-    size = viewport.width < NARROW_WIDTH ? EYE_SIZE_NARROW : EYE_SIZE;
     const column = inner.getBoundingClientRect();
     const focus = pointerOverText(pointer, viewport, column);
     if (focus !== focused) {
       focused = focus;
       root.dataset.focus = focus ? "true" : "false";
     }
-    // An excited Eye darts along the line under the pointer: that text line
-    // is the one its pupil will flick across, end to end and back.
-    dart = focused && pointer ? watchedLine(rows, pointer.y, doc) : null;
+    // With the pointer on a text line the Eye focuses on that line: its box
+    // rides it and the spotlight darts fast along it.
+    const dartLine = focused && pointer ? watchedLine(rows, pointer.y, doc) : null;
+    dart = dartLine
+      ? {
+          left: dartLine.left,
+          right: dartLine.right,
+          top: dartLine.top,
+          bottom: dartLine.bottom,
+          center: dartLine.center,
+          height: dartLine.bottom - dartLine.top,
+        }
+      : null;
+
+    const card = nextState === "demand" ? promptCard(doc, viewport) : null;
+    const line = card ? null : watchedLine(rows, anchorY, doc);
+    const watchedCenter = card ? card.center : line ? line.center : null;
+    const focusCenter = dart ? dart.center : watchedCenter;
+    const placeCenter =
+      nextState === "summoned"
+        ? viewport.bottom
+        : focusCenter === null
+          ? null
+          : focusCenter - LINE_HOVER_PX;
+
+    size = viewport.width < NARROW_WIDTH ? EYE_SIZE_NARROW : EYE_SIZE;
     const place = eyePlacement({
       size,
       gap: MARGIN_PX,
@@ -1303,24 +1406,30 @@ function mountEye(element, coddy) {
       }
     }
 
-    if (spot) {
+    // The ray: excited by a pointer on a text line it darts along that line
+    // in a fast round trip; during a turn the spotlight sweeps the thought.
+    let dartAt = null;
+    if (focused && dart) {
+      dartAt = dartSweep(now);
+      rayRect = dart;
+      spotAim = spotlightPoint(dart, dartAt);
+    } else if (spot) {
+      rayRect = spot.rect;
       spotAim = spotlightPoint(spot.rect, spotlightSweep(now - spotStartAt));
     } else {
+      rayRect = null;
       spotAim = null;
     }
     let goal = target;
-    if (focused && dart) {
-      // Excited by a pointer on a text line: the pupil darts from one end of
-      // the swing to the other and back, snapping every half period.
-      goal = dartGaze(dartFraction(now));
-    } else if (spotAim && eyeBox && state !== "searching") {
-      // While the spotlight sweeps the row, the pupil follows the light.
-      goal = gazeOffset(
+    if (spotAim && eyeBox && (focused || state !== "searching")) {
+      // The pupil focuses on the lit spot and darts with it, toward the line.
+      const base = gazeOffset(
         { x: eyeBox.x, y: (eyeBox.top + eyeBox.bottom) / 2 },
         spotAim,
         MAX_GAZE_X,
         MAX_GAZE_Y,
       );
+      goal = dartAt === null ? base : dartLook(dartAt, base);
     }
     if (!goal) goal = driftOffset(now);
     const gazeLife = focused
@@ -1405,11 +1514,52 @@ function mountEye(element, coddy) {
   };
 }
 
+/** Renders the cursor sprite to a PNG data URL, or "" when the document has
+ *  no 2D canvas (a test DOM). */
+function cursorImage(doc, excited) {
+  const canvas = doc.createElement("canvas");
+  canvas.width = CURSOR_COLS;
+  canvas.height = CURSOR_ROWS;
+  const ctx = canvas.getContext?.("2d");
+  if (!ctx) return "";
+  for (const cell of cursorPixels(excited)) {
+    ctx.fillStyle = cell.color;
+    ctx.fillRect(cell.x, cell.y, 1, 1);
+  }
+  try {
+    return canvas.toDataURL("image/png");
+  } catch {
+    return "";
+  }
+}
+
+/** Themed cursor: the calm Eye arrow wherever the platform draws its default
+ *  pointer, and an excited, brighter one over controls. Text fields keep
+ *  their own I-beam. Returns the injected style element, or null. */
+function installCursor(doc) {
+  const calm = cursorImage(doc, false);
+  const hot = cursorImage(doc, true) || calm;
+  if (!calm) return null;
+  const style = doc.createElement("style");
+  style.setAttribute("data-se-cursor", "");
+  const { x, y } = CURSOR_HOTSPOT;
+  style.textContent = [
+    `html, body { cursor: url("${calm}") ${x} ${y}, auto; }`,
+    `a, button, summary, label, select, [role="button"], [role="link"], [role="tab"], [role="menuitem"] { cursor: url("${hot}") ${x} ${y}, pointer !important; }`,
+  ].join("\n");
+  (doc.head ?? doc.documentElement).append(style);
+  return style;
+}
+
 export function activate(coddy) {
   if (typeof document === "undefined" || !document.body) return () => {};
+  const cursor = installCursor(document);
   const overlay = coddy.ui.openOverlay({
     id: "eye",
     mount: (element) => mountEye(element, coddy),
   });
-  return () => overlay.remove();
+  return () => {
+    overlay.remove();
+    cursor?.remove();
+  };
 }
