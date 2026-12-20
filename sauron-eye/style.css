@@ -127,7 +127,7 @@
 /* On the text the Eye is excited and focused: brighter, quivering. */
 .se-eye[data-focus="true"] .se-canvas {
   filter: brightness(1.16) saturate(1.1);
-  animation: se-quiver 0.18s steps(2, end) infinite;
+  animation: se-quiver 0.12s steps(2, end) infinite;
 }
 
 @keyframes se-quiver {

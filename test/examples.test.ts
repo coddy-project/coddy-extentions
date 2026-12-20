@@ -1028,3 +1028,40 @@ test("sauron eye is calm outside the text and excited on it", () => {
     Array.from(sauronEye.pixelEye({ state: "idle", timeMs: 620, focus: false })).join(","),
   );
 });
+
+test("sauron eye darts fast over the line under a pointer on the text", () => {
+  // A sharp square wave: one side of the line per half period (130ms).
+  expect(sauronEye.dartFraction(0)).toBe(0);
+  expect(sauronEye.dartFraction(129)).toBe(0);
+  expect(sauronEye.dartFraction(130)).toBe(1);
+  expect(sauronEye.dartFraction(259)).toBe(1);
+  expect(sauronEye.dartFraction(260)).toBe(0);
+  expect(sauronEye.dartFraction(390)).toBe(1);
+  for (const at of [-10, 0, 33, 120, 250, 777]) {
+    const value = sauronEye.dartFraction(at);
+    expect(value === 0 || value === 1).toBe(true);
+  }
+  // About 7-8 side switches a second, far faster than the resting scan.
+  let flips = 0;
+  let prev = sauronEye.dartFraction(0);
+  for (let at = 20; at <= 2000; at += 20) {
+    const cur = sauronEye.dartFraction(at);
+    if (cur !== prev) flips++;
+    prev = cur;
+  }
+  expect(flips).toBeGreaterThanOrEqual(7);
+  expect(flips).toBeLessThanOrEqual(16);
+
+  // The darting gaze swings across the socket: 0 throws the pupil to the
+  // left end, 1 to the right end, with a small tilt the other way.
+  const left = sauronEye.dartGaze(0);
+  const right = sauronEye.dartGaze(1);
+  expect(left.x).toBeCloseTo(-3.8);
+  expect(right.x).toBeCloseTo(3.8);
+  expect(left.y).toBeCloseTo(1.1);
+  expect(right.y).toBeCloseTo(0.3);
+  expect(sauronEye.dartGaze(0, 3).x).toBeCloseTo(-2.85);
+  expect(sauronEye.dartGaze(1, 3).x).toBeCloseTo(2.85);
+  // The two sides of the swing sit far apart, so the pupil visibly jumps.
+  expect(right.x - left.x).toBeGreaterThan(6);
+});

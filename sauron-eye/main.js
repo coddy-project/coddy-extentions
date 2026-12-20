@@ -20,6 +20,7 @@ const GAZE_HALF_LIFE_MS = 110;
 const BOX_HALF_LIFE_MS = 150;
 const PUPIL_HALF_LIFE_MS = 120;
 const BRISK_HALF_LIFE_MS = 60;
+const DART_HALF_LIFE_MS = 45;
 const LINE_HOVER_PX = 22;
 const READING_ANCHOR = 0.42;
 const WRITING_ANCHOR_PAD = 26;
@@ -27,6 +28,12 @@ const BOTTOM_SLACK_PX = 48;
 const SEARCH_SWEEP_PERIOD_MS = 220;
 const SEARCH_SWEEP_CELLS = 3.2;
 const SCAN_PERIOD_MS = 1500;
+const DART_PERIOD_MS = 260;
+/** The darting pupil swings that share of the socket's gaze range each way,
+ *  tilting a little down on the left side and up on the right. */
+const DART_GAZE_REACH = 0.95;
+const DART_GAZE_Y_LEFT = 1.1;
+const DART_GAZE_Y_RIGHT = 0.3;
 const BLINK_DURATION_MS = 190;
 const BLINK_MIN_GAP_MS = 4200;
 const BLINK_MAX_GAP_MS = 9000;
@@ -359,6 +366,27 @@ export function scanFraction(timeMs, periodMs = SCAN_PERIOD_MS) {
   return 0.5 + 0.5 * Math.sin((Number(timeMs) || 0) / period);
 }
 
+/** An excited Eye on the text does not read evenly: it darts from one end of
+ *  the line to the other and back, a sharp square wave that switches side
+ *  every half period (260ms round trip by default), as a fraction 0..1. */
+export function dartFraction(timeMs, periodMs = DART_PERIOD_MS) {
+  const period = Math.max(20, Number(periodMs) || DART_PERIOD_MS);
+  const phase = (Number(timeMs) || 0) / period;
+  const beat = phase - Math.floor(phase);
+  return beat < 0.5 ? 0 : 1;
+}
+
+/** Gaze offsets, in sprite cells, of an excited Eye darting along the text:
+ *  fraction 0 swings the pupil to the far-left end across the socket and 1
+ *  to the right end, with a slight tilt each way. */
+export function dartGaze(fraction, maxX = MAX_GAZE_X) {
+  const side = Number(fraction) ? 1 : -1;
+  return {
+    x: side * Number(maxX) * DART_GAZE_REACH,
+    y: side > 0 ? DART_GAZE_Y_RIGHT : DART_GAZE_Y_LEFT,
+  };
+}
+
 /** Horizontal pupil offset, in sprite cells, of a searching Eye: it sweeps
  *  fast from side to side because the line it wants is out of sight. */
 export function searchOffset(timeMs, amplitude = SEARCH_SWEEP_CELLS) {
@@ -603,7 +631,7 @@ function socketHeight(x) {
  *  Eye (`focus`) burns a step faster and one row taller. */
 function drawFlames(grid, state, timeMs, focus) {
   const spec = FLAMES[state] ?? FLAMES.idle;
-  const stepMs = focus ? Math.max(30, spec.stepMs * 0.55) : spec.stepMs;
+  const stepMs = focus ? Math.max(28, spec.stepMs * 0.45) : spec.stepMs;
   const step = Math.floor((Number(timeMs) || 0) / stepMs);
   const lift = focus ? 1 : 0;
   const tongues = [
@@ -653,7 +681,7 @@ export function pixelEye(input = {}) {
   // The halo breathes: an excited Eye (pointer on the text) flickers its glow
   // fast, a calm one slowly, between its state shade and one shade dimmer.
   const haloShade = EYE_COLORS[HALO[state] ?? "haloDim"];
-  const pulseMs = focus ? 150 : 620;
+  const pulseMs = focus ? 110 : 620;
   const pulse = Math.floor((Number(input?.timeMs) || 0) / pulseMs) % 2;
   const halo =
     pulse && haloShade < EYE_COLORS.haloDemand ? haloShade + 1 : haloShade;
@@ -956,6 +984,7 @@ function mountEye(element, coddy) {
   let nextBlinkAt = 0;
   let blinkStart = 0;
   let focused = false;
+  let dart = null;
   let scrolledAt = 0;
 
   const markDirty = () => {
@@ -1104,6 +1133,7 @@ function mountEye(element, coddy) {
       target = null;
       spot = null;
       spotAim = null;
+      dart = null;
       root.hidden = true;
       return;
     }
@@ -1172,6 +1202,9 @@ function mountEye(element, coddy) {
       focused = focus;
       root.dataset.focus = focus ? "true" : "false";
     }
+    // An excited Eye darts along the line under the pointer: that text line
+    // is the one its pupil will flick across, end to end and back.
+    dart = focused && pointer ? watchedLine(rows, pointer.y, doc) : null;
     const place = eyePlacement({
       size,
       gap: MARGIN_PX,
@@ -1276,7 +1309,11 @@ function mountEye(element, coddy) {
       spotAim = null;
     }
     let goal = target;
-    if (spotAim && eyeBox && state !== "searching") {
+    if (focused && dart) {
+      // Excited by a pointer on a text line: the pupil darts from one end of
+      // the swing to the other and back, snapping every half period.
+      goal = dartGaze(dartFraction(now));
+    } else if (spotAim && eyeBox && state !== "searching") {
       // While the spotlight sweeps the row, the pupil follows the light.
       goal = gazeOffset(
         { x: eyeBox.x, y: (eyeBox.top + eyeBox.bottom) / 2 },
@@ -1286,7 +1323,11 @@ function mountEye(element, coddy) {
       );
     }
     if (!goal) goal = driftOffset(now);
-    const gazeLife = brisk ? BRISK_HALF_LIFE_MS : GAZE_HALF_LIFE_MS;
+    const gazeLife = focused
+      ? DART_HALF_LIFE_MS
+      : brisk
+        ? BRISK_HALF_LIFE_MS
+        : GAZE_HALF_LIFE_MS;
     pose = {
       x: approach(pose.x, goal.x, delta, gazeLife),
       y: approach(pose.y, goal.y, delta, gazeLife),
