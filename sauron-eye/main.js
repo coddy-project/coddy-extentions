@@ -14,9 +14,12 @@ const EYE_SIZE_NARROW = 56;
 const NARROW_WIDTH = 640;
 const MARGIN_PX = 16;
 const RELAYOUT_MS = 120;
+const SCROLL_RELAYOUT_MS = 48;
+const SCROLL_FAST_MS = 220;
 const GAZE_HALF_LIFE_MS = 110;
 const BOX_HALF_LIFE_MS = 150;
 const PUPIL_HALF_LIFE_MS = 120;
+const BRISK_HALF_LIFE_MS = 60;
 const LINE_HOVER_PX = 22;
 const READING_ANCHOR = 0.42;
 const WRITING_ANCHOR_PAD = 26;
@@ -333,9 +336,14 @@ export function eyeStateFor(input) {
   return "idle";
 }
 
-/** Pupil half-width for a state, in sprite cells. */
-export function pupilRadiusFor(state) {
-  return Number.isFinite(PUPIL_RX[state]) ? PUPIL_RX[state] : PUPIL_RX.idle;
+/** Extra pupil width while the Eye is excited by a pointer on the text. */
+const PUPIL_FOCUS_BONUS = 0.7;
+
+/** Pupil half-width for a state, in sprite cells. An excited Eye, with the
+ *  pointer on the text, opens its slit a little wider. */
+export function pupilRadiusFor(state, focus = false) {
+  const base = Number.isFinite(PUPIL_RX[state]) ? PUPIL_RX[state] : PUPIL_RX.idle;
+  return focus ? base + PUPIL_FOCUS_BONUS : base;
 }
 
 /** The lidless Eye closes only when the chat is quiet; any pending thing
@@ -358,12 +366,70 @@ export function searchOffset(timeMs, amplitude = SEARCH_SWEEP_CELLS) {
   return Math.sin((Number(timeMs) || 0) / period) * Number(amplitude);
 }
 
-/** Whether a transcript row id names the agent's own busy work or notice:
- *  its reasoning (`th_`), a tool call (`tc_`), a plan snapshot (`pd_`), a
- *  generation summary (`generation_`), a compaction (`cmp_`) or a goal turn
- *  (`goal_`). */
+/** Whether a transcript row id names one of the agent's thought rows: its
+ *  reasoning (`th_`), a tool call (`tc_`), a compaction (`cmp_`) or a goal
+ *  turn (`goal_`). Plan cards, generation summaries and the todo list are
+ *  not thoughts. */
 export function isActivityRowId(id) {
-  return /^(th_|tc_|pd_|generation_|cmp_|goal_)/.test(String(id ?? ""));
+  return /^(th_|tc_|cmp_|goal_)/.test(String(id ?? ""));
+}
+
+/** The vertical band of the scroller the reader actually sees: below a
+ *  sticky chat header and above the composer bar when either overlaps the
+ *  scroller. */
+export function visibleBand(scrollRect, overlays = {}) {
+  const top = Number(scrollRect?.top) || 0;
+  const bottom = Number.isFinite(Number(scrollRect?.bottom))
+    ? Number(scrollRect.bottom)
+    : top + Math.max(0, Number(scrollRect?.height) || 0);
+  let lo = top;
+  let hi = bottom;
+  const headerBottom = Number(overlays?.headerBottom);
+  if (Number.isFinite(headerBottom) && headerBottom > lo && headerBottom < hi) {
+    lo = headerBottom;
+  }
+  const composerTop = Number(overlays?.composerTop);
+  if (Number.isFinite(composerTop) && composerTop > lo && composerTop < hi) {
+    hi = Math.min(hi, composerTop);
+  }
+  return { top: lo, bottom: hi, height: Math.max(0, hi - lo) };
+}
+
+/** Clips a rect vertically to a visible band `[top, bottom]`, or null when
+ *  nothing of it is left in sight. */
+export function clipRectToBand(rect, top, bottom) {
+  const left = Number(rect?.left);
+  const right = Number(rect?.right);
+  const rTop = Number(rect?.top);
+  const rBottom = Number(rect?.bottom);
+  if (![left, right, rTop, rBottom].every(Number.isFinite)) return null;
+  const lo = Math.max(rTop, Number(top));
+  const hi = Math.min(rBottom, Number(bottom));
+  const width = right - left;
+  const height = hi - lo;
+  if (!(width >= 1 && height >= 1)) return null;
+  return {
+    left,
+    right,
+    top: lo,
+    bottom: hi,
+    width,
+    height,
+    center: (lo + hi) / 2,
+  };
+}
+
+/** Whether the pointer rests on the transcript text: inside the visible
+ *  band and within the message column, neither in the margin nor over the
+ *  composer or the header. */
+export function pointerOverText(pointer, band, column) {
+  if (!pointer || !band || !column) return false;
+  return (
+    pointer.x >= Number(column.left) &&
+    pointer.x <= Number(column.right) &&
+    pointer.y >= Number(band.top) &&
+    pointer.y <= Number(band.bottom)
+  );
 }
 
 /** Whether a tool row reports that it is still running. */
@@ -394,24 +460,20 @@ export function activityRayRows(rows, viewport, limit = RAY_ROW_LIMIT) {
   return picked.slice(0, cap);
 }
 
-/** Whether a row element is one of the agent's activity notices: a thinking
- *  or tool row, the live generation line, a plan snapshot, the todo list or
- *  a generation summary. */
+/** Whether a row element is one of the agent's thought notices the Eye may
+ *  read: a thinking or tool row that is collapsed. An expanded row, a plan
+ *  card, a generation summary, the live status line and the todo list are
+ *  never read. */
 function isActivityElement(element, id) {
-  if (isActivityRowId(id)) return true;
-  const testId = element?.getAttribute?.("data-testid") ?? "";
-  if (
-    testId === "todo-checklist" ||
-    testId === "typing-dots-status" ||
-    testId === "generation-summary"
-  ) {
-    return true;
-  }
-  return (
-    element?.classList?.contains?.("thinking-row") === true ||
-    element?.classList?.contains?.("message-row-plan") === true ||
-    element?.classList?.contains?.("message-row-todo") === true
+  if (!element) return false;
+  const thought =
+    element.classList?.contains?.("thinking-row") === true ||
+    isActivityRowId(id);
+  if (!thought) return false;
+  const details = element.querySelector?.(
+    ".thinking-details, details.thinking-details, details",
   );
+  return details == null || details.open !== true;
 }
 
 /** The point of a row a ray lands on, in viewport pixels: near its text
@@ -511,17 +573,20 @@ function socketHeight(x) {
   return HALF_H * (1 - dx * dx);
 }
 
-/** Draws the flickering flames above the lids into an empty grid. */
-function drawFlames(grid, state, timeMs) {
+/** Draws the flickering flames above the lids into an empty grid. An excited
+ *  Eye (`focus`) burns a step faster and one row taller. */
+function drawFlames(grid, state, timeMs, focus) {
   const spec = FLAMES[state] ?? FLAMES.idle;
-  const step = Math.floor((Number(timeMs) || 0) / spec.stepMs);
+  const stepMs = focus ? Math.max(30, spec.stepMs * 0.55) : spec.stepMs;
+  const step = Math.floor((Number(timeMs) || 0) / stepMs);
+  const lift = focus ? 1 : 0;
   const tongues = [
     { x: 7, lift: 0 },
     { x: 13, lift: 1 },
     { x: 19, lift: 0 },
   ];
   tongues.forEach((tongue, index) => {
-    const height = spec.height + tongue.lift;
+    const height = spec.height + tongue.lift + lift;
     const top = Math.floor(EYE_CY - socketHeight(tongue.x)) - 1;
     for (let j = 0; j < height; j++) {
       const wobble = ((step + index * 2 + j) % 4) - 1;
@@ -550,6 +615,7 @@ function drawFlames(grid, state, timeMs) {
  *  - `timeMs`: drives the flame flicker, one step per state interval. */
 export function pixelEye(input = {}) {
   const state = String(input?.state ?? "idle");
+  const focus = input?.focus === true;
   const gazeX = CLAMP(Number(input?.gazeX) || 0, -MAX_GAZE_X, MAX_GAZE_X);
   const gazeY = CLAMP(Number(input?.gazeY) || 0, -MAX_GAZE_Y, MAX_GAZE_Y);
   const pupilRx = Math.max(
@@ -558,7 +624,13 @@ export function pixelEye(input = {}) {
   );
   const blink = CLAMP(Number(input?.blink) || 0, 0, 1);
   const open = 1 - blink * 0.94;
-  const halo = EYE_COLORS[HALO[state] ?? "haloDim"];
+  // The halo breathes: an excited Eye (pointer on the text) flickers its glow
+  // fast, a calm one slowly, between its state shade and one shade dimmer.
+  const haloShade = EYE_COLORS[HALO[state] ?? "haloDim"];
+  const pulseMs = focus ? 150 : 620;
+  const pulse = Math.floor((Number(input?.timeMs) || 0) / pulseMs) % 2;
+  const halo =
+    pulse && haloShade < EYE_COLORS.haloDemand ? haloShade + 1 : haloShade;
   const grid = new Uint8Array(EYE_COLS * EYE_ROWS);
 
   // The iris moves in whole cells, as pixel art does. Cell centres sit at
@@ -626,7 +698,7 @@ export function pixelEye(input = {}) {
     }
   }
 
-  drawFlames(grid, state, Number(input?.timeMs) || 0);
+  drawFlames(grid, state, Number(input?.timeMs) || 0, focus);
   return grid;
 }
 
@@ -666,14 +738,11 @@ function textRects(row, doc) {
   return rects;
 }
 
-/** The transcript rows in view, each with its row id, activity flag and
- *  viewport rect. Besides `[data-row-id]` rows it collects the notices the
- *  host draws outside them: the todo checklist and the live generation line. */
+/** The transcript rows in view, each with its row id, thought flag (a
+ *  collapsed agent thought row) and viewport rect. */
 function collectRows(inner, viewport) {
   const rows = [];
-  const selector =
-    '[data-row-id], [data-testid="todo-checklist"], [data-testid="typing-dots-status"]';
-  for (const row of inner.querySelectorAll(selector)) {
+  for (const row of inner.querySelectorAll("[data-row-id]")) {
     const rect = row.getBoundingClientRect();
     if (rect.width < 1 || rect.height < 1) continue;
     if (rect.bottom < viewport.top || rect.top > viewport.bottom) continue;
@@ -787,6 +856,29 @@ function scrollMetrics(scroll, win) {
   };
 }
 
+/** The vertical band of the scroller the reader can see: below the sticky
+ *  chat header and above the composer bar, as the layout draws them. */
+function transcriptBand(scrollRect, doc) {
+  const header =
+    doc.querySelector(".chat-title-column") ?? doc.querySelector(".chat-header");
+  let composerTop = Number.NaN;
+  for (const sel of [
+    ".chat-bottom",
+    '[data-testid="composer-panel"]',
+    ".composer-card",
+  ]) {
+    const el = doc.querySelector(sel);
+    if (!el) continue;
+    const top = el.getBoundingClientRect().top;
+    if (!(top > scrollRect.top && top < scrollRect.bottom)) continue;
+    composerTop = Number.isFinite(composerTop) ? Math.min(composerTop, top) : top;
+  }
+  return visibleBand(scrollRect, {
+    headerBottom: header?.getBoundingClientRect().bottom,
+    composerTop,
+  });
+}
+
 function mountEye(element, coddy) {
   const doc = element.ownerDocument;
   const win = doc.defaultView;
@@ -794,6 +886,7 @@ function mountEye(element, coddy) {
   root.className = "se-eye";
   root.hidden = true;
   root.dataset.state = "idle";
+  root.dataset.focus = "false";
   root.setAttribute("aria-hidden", "true");
   const canvas = doc.createElement("canvas");
   canvas.className = "se-canvas";
@@ -831,8 +924,14 @@ function mountEye(element, coddy) {
   let pupilRx = pupilRadiusFor("idle");
   let nextBlinkAt = 0;
   let blinkStart = 0;
+  let focused = false;
+  let scrolledAt = 0;
 
   const markDirty = () => {
+    dirty = true;
+  };
+  const onScroll = () => {
+    scrolledAt = win.performance?.now?.() ?? 0;
     dirty = true;
   };
   const onPointerMove = (event) => {
@@ -866,6 +965,7 @@ function mountEye(element, coddy) {
       pupilRx,
       blink,
       timeMs: now,
+      focus: focused,
     });
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     let lastColor = -1;
@@ -967,14 +1067,26 @@ function mountEye(element, coddy) {
       doc.querySelector("#messages.chat-scroll") ??
       doc.querySelector(".chat-scroll");
     const inner = doc.querySelector(".messages-inner");
-    const viewport = scroll?.getBoundingClientRect();
-    if (!scroll || !inner || !viewport || viewport.width < 120 || viewport.height < 120) {
+    const scrollRect = scroll?.getBoundingClientRect();
+    const band = scrollRect ? transcriptBand(scrollRect, doc) : null;
+    if (!scroll || !inner || !scrollRect || !band || scrollRect.width < 120 || band.height < 120) {
       target = null;
       spot = null;
       spotAim = null;
       root.hidden = true;
       return;
     }
+    // Only the band of the scroller the reader sees counts as the viewport:
+    // a row behind the sticky header or the composer bar is out of sight, so
+    // neither the eye, the watched line nor the spotlight may go there.
+    const viewport = {
+      left: scrollRect.left,
+      right: scrollRect.right,
+      top: band.top,
+      bottom: band.bottom,
+      width: scrollRect.width,
+      height: band.height,
+    };
 
     const status = readStatus(coddy);
     const rows = collectRows(inner, viewport);
@@ -984,10 +1096,9 @@ function mountEye(element, coddy) {
       status.turnActive === true ||
       (status.activity !== "" && status.activity !== "idle") ||
       rows.some(
-        (entry) =>
-          isLiveToolStatus(entry.row.getAttribute("data-status")) ||
-          entry.row.matches?.('[data-testid="typing-dots-status"]') === true,
-      );
+        (entry) => isLiveToolStatus(entry.row.getAttribute("data-status")),
+      ) ||
+      inner.querySelector('[data-testid="typing-dots-status"]') !== null;
     const nextState = eyeStateFor({
       ...status,
       turnActive: activeTurn,
@@ -1005,8 +1116,7 @@ function mountEye(element, coddy) {
     const watchingNewest =
       nextState === "writing" ||
       nextState === "working" ||
-      nextState === "demand" ||
-      nextState === "searching";
+      nextState === "demand";
     const pointerReading = nextState === "idle" && pointerLine !== null;
     const anchorY = pointerReading
       ? pointerLine.y
@@ -1026,6 +1136,11 @@ function mountEye(element, coddy) {
 
     size = viewport.width < NARROW_WIDTH ? EYE_SIZE_NARROW : EYE_SIZE;
     const column = inner.getBoundingClientRect();
+    const focus = pointerOverText(pointer, viewport, column);
+    if (focus !== focused) {
+      focused = focus;
+      root.dataset.focus = focus ? "true" : "false";
+    }
     const place = eyePlacement({
       size,
       gap: MARGIN_PX,
@@ -1054,13 +1169,20 @@ function mountEye(element, coddy) {
 
     const center = { x: place.x + size / 2, y: place.y + size / 2 };
     eyeBox = { x: center.x, top: place.y, bottom: place.y + size };
-    // Spotlight: while a turn runs, the newest visible busy row the agent
-    // works in (reasoning, a tool call, a plan snapshot) is the one lit.
-    // A new busy row takes the light over and the sweep starts again.
-    const busy = activeTurn ? activityRayRows(rows, viewport, 1)[0] ?? null : null;
-    if (busy) {
+    // Spotlight: while a turn runs, the newest visible collapsed thought row
+    // of the agent is the one lit; a new thought takes the light over and
+    // the sweep starts again. Scrolled away from the newest line the eye
+    // searches instead and lights nothing.
+    const busy =
+      activeTurn && nextState !== "searching"
+        ? activityRayRows(rows, viewport, 1)[0] ?? null
+        : null;
+    const aimRect = busy
+      ? clipRectToBand(busy.rect, viewport.top + 2, viewport.bottom - 2)
+      : null;
+    if (busy && aimRect) {
       if (!spot || spot.id !== busy.id) spotStartAt = now;
-      spot = { id: busy.id, rect: busy.rect };
+      spot = { id: busy.id, rect: aimRect };
     } else {
       spot = null;
       spotAim = null;
@@ -1096,14 +1218,19 @@ function mountEye(element, coddy) {
   function tick(now) {
     if (stopped) return;
     frame = win.requestAnimationFrame(tick);
-    if (dirty && now - measuredAt >= RELAYOUT_MS) measure(now);
+    const scrolling = now - scrolledAt < SCROLL_FAST_MS;
+    if (dirty && now - measuredAt >= (scrolling ? SCROLL_RELAYOUT_MS : RELAYOUT_MS)) {
+      measure(now);
+    }
 
     const delta = lastTickAt ? now - lastTickAt : 16;
     lastTickAt = now;
+    const brisk = scrolling || focused;
 
     if (box && boxTarget) {
-      const nextX = approach(box.x, boxTarget.x, delta, BOX_HALF_LIFE_MS);
-      const nextY = approach(box.y, boxTarget.y, delta, BOX_HALF_LIFE_MS);
+      const life = brisk ? BRISK_HALF_LIFE_MS : BOX_HALF_LIFE_MS;
+      const nextX = approach(box.x, boxTarget.x, delta, life);
+      const nextY = approach(box.y, boxTarget.y, delta, life);
       if (Math.abs(nextX - box.x) > 0.2 || Math.abs(nextY - box.y) > 0.2) {
         box.x = nextX;
         box.y = nextY;
@@ -1128,12 +1255,18 @@ function mountEye(element, coddy) {
       );
     }
     if (!goal) goal = driftOffset(now);
+    const gazeLife = brisk ? BRISK_HALF_LIFE_MS : GAZE_HALF_LIFE_MS;
     pose = {
-      x: approach(pose.x, goal.x, delta),
-      y: approach(pose.y, goal.y, delta),
+      x: approach(pose.x, goal.x, delta, gazeLife),
+      y: approach(pose.y, goal.y, delta, gazeLife),
     };
 
-    pupilRx = approach(pupilRx, pupilRadiusFor(state), delta, PUPIL_HALF_LIFE_MS);
+    pupilRx = approach(
+      pupilRx,
+      pupilRadiusFor(state, focused),
+      delta,
+      brisk ? BRISK_HALF_LIFE_MS : PUPIL_HALF_LIFE_MS,
+    );
 
     let blink = 0;
     if (blinkAllowed(state)) {
@@ -1157,7 +1290,7 @@ function mountEye(element, coddy) {
     subtree: true,
     characterData: true,
   });
-  doc.addEventListener("scroll", markDirty, true);
+  doc.addEventListener("scroll", onScroll, true);
   doc.addEventListener("pointermove", onPointerMove, { passive: true });
   doc.addEventListener("pointerleave", onPointerLeave, { passive: true });
   doc.addEventListener("pointercancel", onPointerLeave, { passive: true });
@@ -1190,7 +1323,7 @@ function mountEye(element, coddy) {
     stopped = true;
     win.cancelAnimationFrame(frame);
     observer.disconnect();
-    doc.removeEventListener("scroll", markDirty, true);
+    doc.removeEventListener("scroll", onScroll, true);
     doc.removeEventListener("pointermove", onPointerMove);
     doc.removeEventListener("pointerleave", onPointerLeave);
     doc.removeEventListener("pointercancel", onPointerLeave);

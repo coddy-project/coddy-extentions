@@ -119,6 +119,33 @@
   animation-duration: 0.75s;
 }
 
+/* Outside the text the Eye stays calm: dimmer canvas, slow halo pulse. */
+.se-eye[data-focus="false"] .se-canvas {
+  filter: brightness(0.86) saturate(0.95);
+}
+
+/* On the text the Eye is excited and focused: brighter, quivering. */
+.se-eye[data-focus="true"] .se-canvas {
+  filter: brightness(1.16) saturate(1.1);
+  animation: se-quiver 0.18s steps(2, end) infinite;
+}
+
+@keyframes se-quiver {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  25% {
+    transform: translate(1px, 0);
+  }
+  50% {
+    transform: translate(0, -1px);
+  }
+  75% {
+    transform: translate(-1px, 0);
+  }
+}
+
 @keyframes se-bob {
   0%,
   100% {
@@ -153,6 +180,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .se-eye,
+  .se-canvas,
   .se-halo,
   .se-flame {
     animation: none;

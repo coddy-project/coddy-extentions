@@ -683,8 +683,6 @@ test("sauron eye knows the rows the agent is busy in", () => {
   expect(sauronEye.isActivityRowId("th_1_0")).toBe(true);
   expect(sauronEye.isActivityRowId("th_2_m9")).toBe(true);
   expect(sauronEye.isActivityRowId("tc_call_1")).toBe(true);
-  expect(sauronEye.isActivityRowId("pd_m3")).toBe(true);
-  expect(sauronEye.isActivityRowId("generation_2026-12-20T15:31:41.98Z")).toBe(true);
   expect(sauronEye.isActivityRowId("cmp_m1")).toBe(true);
   expect(sauronEye.isActivityRowId("goal_1")).toBe(true);
   for (const id of [
@@ -694,6 +692,8 @@ test("sauron eye knows the rows the agent is busy in", () => {
     "pp_x",
     "qp_x",
     "wake_1",
+    "pd_m3",
+    "generation_2026-12-20T15:31:41.98Z",
     "",
   ]) {
     expect(sauronEye.isActivityRowId(id)).toBe(false);
@@ -825,4 +825,163 @@ test("sauron eye spotlight sweeps a busy row from end to end and back", () => {
   expect(sauronEye.spotlightPoint({ left: 100, top: 0, width: 20, height: 20 }, 1))
     .toEqual({ x: 110, y: 10 });
   expect(sauronEye.spotlightPoint(null, 0.5)).toBeNull();
+});
+
+test("sauron eye reads only the visible band between header and composer", () => {
+  const band = sauronEye.visibleBand(
+    { top: 0, bottom: 900, height: 900 },
+    { headerBottom: 72, composerTop: 721 },
+  );
+  expect(band).toEqual({ top: 72, bottom: 721, height: 649 });
+  // Overlays that do not overlap the scroller leave it whole.
+  expect(
+    sauronEye.visibleBand(
+      { top: 72, bottom: 844, height: 772 },
+      { headerBottom: 72, composerTop: 900 },
+    ),
+  ).toEqual({ top: 72, bottom: 844, height: 772 });
+  expect(sauronEye.visibleBand({ top: 0, height: 800 })).toEqual({
+    top: 0,
+    bottom: 800,
+    height: 800,
+  });
+  expect(sauronEye.visibleBand(null, { headerBottom: 100 })).toEqual({
+    top: 0,
+    bottom: 0,
+    height: 0,
+  });
+
+  const row = (top: number, bottom: number) => ({
+    left: 100,
+    right: 900,
+    top,
+    bottom,
+    width: 800,
+    height: bottom - top,
+  });
+  // A row entirely behind the composer is out of sight: nothing is clipped in.
+  expect(sauronEye.clipRectToBand(row(800, 820), 72, 721)).toBeNull();
+  expect(sauronEye.clipRectToBand(row(20, 40), 72, 721)).toBeNull();
+  expect(sauronEye.clipRectToBand(row(300, 340), 72, 721)).toEqual({
+    left: 100,
+    right: 900,
+    top: 300,
+    bottom: 340,
+    width: 800,
+    height: 40,
+    center: 320,
+  });
+  // A row half hidden behind the composer keeps only its visible part.
+  expect(sauronEye.clipRectToBand(row(700, 760), 72, 721)).toMatchObject({
+    top: 700,
+    bottom: 721,
+    height: 21,
+    center: 710.5,
+  });
+  expect(sauronEye.clipRectToBand(null, 72, 721)).toBeNull();
+
+  // The spotlight never targets a row behind the composer, so a scrolled
+  // transcript does not pull the ray under the input.
+  const hidden = { id: "tc_a", rect: row(800, 820) };
+  const shown = { id: "tc_b", rect: row(300, 340) };
+  const view = { top: band.top, bottom: band.bottom };
+  expect(sauronEye.activityRayRows([hidden, shown], view, 1).map((r: any) => r.id))
+    .toEqual(["tc_b"]);
+  expect(sauronEye.activityRayRows([hidden], view, 1)).toEqual([]);
+});
+
+test("sauron eye is calm outside the text and excited on it", () => {
+  const band = { top: 72, bottom: 721 };
+  const column = { left: 222, right: 1142 };
+  expect(
+    sauronEye.pointerOverText({ x: 600, y: 400 }, band, column),
+  ).toBe(true);
+  // Over the composer, the header, the margin or absent.
+  expect(
+    sauronEye.pointerOverText({ x: 600, y: 800 }, band, column),
+  ).toBe(false);
+  expect(
+    sauronEye.pointerOverText({ x: 600, y: 40 }, band, column),
+  ).toBe(false);
+  expect(
+    sauronEye.pointerOverText({ x: 120, y: 400 }, band, column),
+  ).toBe(false);
+  expect(sauronEye.pointerOverText(null, band, column)).toBe(false);
+
+  // Excited: wider slit, faster and taller flames, fast halo pulse.
+  expect(sauronEye.pupilRadiusFor("idle", true)).toBeGreaterThan(
+    sauronEye.pupilRadiusFor("idle"),
+  );
+  expect(sauronEye.pupilRadiusFor("demand", true)).toBeGreaterThan(
+    sauronEye.pupilRadiusFor("demand"),
+  );
+  const flameCells = (grid: Uint8Array) => {
+    const colors = sauronEye.EYE_COLORS;
+    let count = 0;
+    for (let y = 0; y < 7; y++) {
+      for (let x = 0; x < 28; x++) {
+        const cell = grid[y * 28 + x];
+        if (
+          cell === colors.glow ||
+          cell === colors.core ||
+          cell === colors.mid ||
+          cell === colors.outer
+        ) {
+          count++;
+        }
+      }
+    }
+    return count;
+  };
+  const calm = sauronEye.pixelEye({ state: "idle", timeMs: 0, focus: false });
+  const excited = sauronEye.pixelEye({ state: "idle", timeMs: 0, focus: true });
+  expect(flameCells(excited)).toBeGreaterThan(flameCells(calm));
+  // The excited flames change step sooner than the calm ones.
+  expect(
+    Array.from(sauronEye.pixelEye({ state: "idle", timeMs: 120, focus: true })).join(","),
+  ).not.toBe(Array.from(excited).join(","));
+  expect(
+    Array.from(sauronEye.pixelEye({ state: "idle", timeMs: 120, focus: false })).join(","),
+  ).toBe(Array.from(calm).join(","));
+  // The halo breathes faster when excited.
+  const haloCount = (grid: Uint8Array) => {
+    const colors = sauronEye.EYE_COLORS;
+    let count = 0;
+    for (const cell of grid) {
+      if (
+        cell === colors.haloDim ||
+        cell === colors.haloMid ||
+        cell === colors.haloHot ||
+        cell === colors.haloDemand
+      ) {
+        count++;
+      }
+    }
+    return count;
+  };
+  const calmA = sauronEye.pixelEye({ state: "idle", timeMs: 0, focus: false });
+  const calmB = sauronEye.pixelEye({ state: "idle", timeMs: 620, focus: false });
+  const fastA = sauronEye.pixelEye({ state: "idle", timeMs: 0, focus: true });
+  const fastB = sauronEye.pixelEye({ state: "idle", timeMs: 150, focus: true });
+  expect(haloCount(calmA)).toBeGreaterThan(0);
+  expect(haloCount(calmB)).toBe(haloCount(calmA));
+  expect(haloCount(fastA)).toBe(haloCount(calmA));
+  const haloCell = (grid: Uint8Array) => {
+    const colors = sauronEye.EYE_COLORS;
+    for (let i = 0; i < grid.length; i++) {
+      if (
+        grid[i] === colors.haloDim ||
+        grid[i] === colors.haloMid ||
+        grid[i] === colors.haloHot ||
+        grid[i] === colors.haloDemand
+      ) {
+        return grid[i];
+      }
+    }
+    return 0;
+  };
+  expect(haloCell(fastA)).not.toBe(haloCell(fastB));
+  expect(Array.from(calmA).join(",")).not.toBe(
+    Array.from(sauronEye.pixelEye({ state: "idle", timeMs: 620, focus: false })).join(","),
+  );
 });
