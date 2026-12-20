@@ -31,6 +31,11 @@ const SCAN_PERIOD_MS = 1500;
 /** With the pointer on a text line the spotlight darts along that line in
  *  a fast round trip instead of the slow 7s sweep on a thought row. */
 const SPOT_FAST_SWEEP_MS = 620;
+/** After two fast readings of the hovered line the darting stops, so it does
+ *  not wear the reader out, and the Eye only keeps pulsing its halo. */
+const DART_BURSTS = 2;
+const DART_BURST_MS = SPOT_FAST_SWEEP_MS * DART_BURSTS;
+const SETTLED_PULSE_MS = 380;
 /** How far, in gaze cells, the focused pupil slides with the darting spot:
  *  it stays aimed at the text and swings along the line with the ray. */
 const DART_SWING_X = 2.4;
@@ -371,6 +376,22 @@ export function scanFraction(timeMs, periodMs = SCAN_PERIOD_MS) {
  *  spotlight, over the much shorter fast period. */
 export function dartSweep(timeMs, periodMs = SPOT_FAST_SWEEP_MS) {
   return spotlightSweep(timeMs, periodMs);
+}
+
+/** What the excited Eye does `elapsedMs` after the pointer landed on a line:
+ *  a burst of whole fast sweeps (`settled: false`) and then rest at the
+ *  line's start (`settled: true`, fraction 0) while the glow keeps pulsing. */
+export function dartPhase(
+  elapsedMs,
+  burstMs = DART_BURST_MS,
+  sweepMs = SPOT_FAST_SWEEP_MS,
+) {
+  const elapsed = Math.max(0, Number(elapsedMs) || 0);
+  const span = Math.max(1, Number(burstMs) || DART_BURST_MS);
+  return {
+    settled: elapsed >= span,
+    fraction: spotlightSweep(Math.min(elapsed, span), sweepMs),
+  };
 }
 
 /** The gaze of the focused Eye on the hovered line: it looks at the lit spot
@@ -788,6 +809,7 @@ function drawFlames(grid, state, timeMs, focus) {
 export function pixelEye(input = {}) {
   const state = String(input?.state ?? "idle");
   const focus = input?.focus === true;
+  const settled = input?.settled === true;
   const gazeX = CLAMP(Number(input?.gazeX) || 0, -MAX_GAZE_X, MAX_GAZE_X);
   const gazeY = CLAMP(Number(input?.gazeY) || 0, -MAX_GAZE_Y, MAX_GAZE_Y);
   const pupilRx = Math.max(
@@ -797,9 +819,10 @@ export function pixelEye(input = {}) {
   const blink = CLAMP(Number(input?.blink) || 0, 0, 1);
   const open = 1 - blink * 0.94;
   // The halo breathes: an excited Eye (pointer on the text) flickers its glow
-  // fast, a calm one slowly, between its state shade and one shade dimmer.
+  // fast, a settled one (after its burst of readings) keeps a slower pulse,
+  // a calm one is slowest - always between its state shade and the next one.
   const haloShade = EYE_COLORS[HALO[state] ?? "haloDim"];
-  const pulseMs = focus ? 110 : 620;
+  const pulseMs = focus ? (settled ? SETTLED_PULSE_MS : 110) : 620;
   const pulse = Math.floor((Number(input?.timeMs) || 0) / pulseMs) % 2;
   const halo =
     pulse && haloShade < EYE_COLORS.haloDemand ? haloShade + 1 : haloShade;
@@ -870,7 +893,7 @@ export function pixelEye(input = {}) {
     }
   }
 
-  drawFlames(grid, state, Number(input?.timeMs) || 0, focus);
+  drawFlames(grid, state, Number(input?.timeMs) || 0, focus && !settled);
   return grid;
 }
 
@@ -1105,6 +1128,9 @@ function mountEye(element, coddy) {
   let focused = false;
   let dart = null;
   let scrolledAt = 0;
+  let burstStartAt = 0;
+  let dartKey = "";
+  let focusPhase = "false";
 
   const markDirty = () => {
     dirty = true;
@@ -1135,7 +1161,7 @@ function mountEye(element, coddy) {
     if (ctx) ctx.imageSmoothingEnabled = false;
   }
 
-  function paint(now, blink) {
+  function paint(now, blink, settled) {
     if (!ctx || root.hidden) return;
     const grid = pixelEye({
       state,
@@ -1145,6 +1171,7 @@ function mountEye(element, coddy) {
       blink,
       timeMs: now,
       focus: focused,
+      settled: focused && settled,
     });
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     let lastColor = -1;
@@ -1309,7 +1336,6 @@ function mountEye(element, coddy) {
     const focus = pointerOverText(pointer, viewport, column);
     if (focus !== focused) {
       focused = focus;
-      root.dataset.focus = focus ? "true" : "false";
     }
     // With the pointer on a text line the Eye focuses on that line: its box
     // rides it and the spotlight darts fast along it.
@@ -1323,6 +1349,14 @@ function mountEye(element, coddy) {
           viewport.bottom - 2,
         )
       : null;
+    // A new line under the pointer starts a fresh burst of fast readings.
+    const dartKeyNext = dart
+      ? `${Math.round(dart.left)},${Math.round(dart.right)},${Math.round(dart.center)}`
+      : "";
+    if (dartKeyNext !== dartKey) {
+      dartKey = dartKeyNext;
+      burstStartAt = now;
+    }
 
     const card = nextState === "demand" ? promptCard(doc, viewport) : null;
     const rawLine = card ? null : watchedLine(rows, anchorY, doc);
@@ -1429,7 +1463,18 @@ function mountEye(element, coddy) {
 
     const delta = lastTickAt ? now - lastTickAt : 16;
     lastTickAt = now;
-    const brisk = scrolling || focused;
+    // A couple of fast readings of the hovered line, then the darting rests
+    // while the Eye keeps pulsing: calmer easing once settled.
+    const phase =
+      focused && dart
+        ? dartPhase(now - burstStartAt)
+        : { settled: true, fraction: 0 };
+    const phaseName = focused ? (phase.settled ? "settled" : "burst") : "false";
+    if (phaseName !== focusPhase) {
+      focusPhase = phaseName;
+      root.dataset.focus = phaseName;
+    }
+    const brisk = scrolling || (focused && !phase.settled);
 
     if (box && boxTarget) {
       const life = brisk ? BRISK_HALF_LIFE_MS : BOX_HALF_LIFE_MS;
@@ -1447,9 +1492,9 @@ function mountEye(element, coddy) {
     // in a fast round trip; during a turn the spotlight sweeps the thought.
     let dartAt = null;
     if (focused && dart) {
-      dartAt = dartSweep(now);
+      dartAt = phase.settled ? null : phase.fraction;
       rayRect = dart;
-      spotAim = spotlightPoint(dart, dartAt);
+      spotAim = spotlightPoint(dart, phase.fraction);
     } else if (spot) {
       rayRect = spot.rect;
       spotAim = spotlightPoint(spot.rect, spotlightSweep(now - spotStartAt));
@@ -1469,11 +1514,12 @@ function mountEye(element, coddy) {
       goal = dartAt === null ? base : dartLook(dartAt, base);
     }
     if (!goal) goal = driftOffset(now);
-    const gazeLife = focused
-      ? DART_HALF_LIFE_MS
-      : brisk
-        ? BRISK_HALF_LIFE_MS
-        : GAZE_HALF_LIFE_MS;
+    const gazeLife =
+      focused && !phase.settled
+        ? DART_HALF_LIFE_MS
+        : brisk
+          ? BRISK_HALF_LIFE_MS
+          : GAZE_HALF_LIFE_MS;
     pose = {
       x: approach(pose.x, goal.x, delta, gazeLife),
       y: approach(pose.y, goal.y, delta, gazeLife),
@@ -1498,7 +1544,7 @@ function mountEye(element, coddy) {
       blinkStart = 0;
       nextBlinkAt = Math.max(nextBlinkAt, now + BLINK_MIN_GAP_MS);
     }
-    paint(now, blink);
+    paint(now, blink, phase.settled);
     paintRays(now);
   }
 

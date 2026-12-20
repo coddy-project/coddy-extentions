@@ -1092,6 +1092,82 @@ test("sauron eye spotlight darts fast along the hovered line", () => {
   expect(peakCrossings).toBeGreaterThanOrEqual(6);
 });
 
+test("sauron eye reads a hovered line twice, then rests while still pulsing", () => {
+  // Two fast round trips (1240ms), a side every 310ms.
+  expect(sauronEye.dartPhase(0)).toEqual({ settled: false, fraction: 0 });
+  expect(sauronEye.dartPhase(155).fraction).toBeCloseTo(0.5);
+  expect(sauronEye.dartPhase(310).fraction).toBeCloseTo(1);
+  expect(sauronEye.dartPhase(465).fraction).toBeCloseTo(0.5);
+  expect(sauronEye.dartPhase(620).fraction).toBeCloseTo(0);
+  expect(sauronEye.dartPhase(930).fraction).toBeCloseTo(1);
+  expect(sauronEye.dartPhase(1239).settled).toBe(false);
+  // After the burst the darting rests at the line's start for good.
+  expect(sauronEye.dartPhase(1240)).toEqual({ settled: true, fraction: 0 });
+  expect(sauronEye.dartPhase(5000)).toEqual({ settled: true, fraction: 0 });
+  expect(sauronEye.dartPhase(-50).settled).toBe(false);
+
+  // Settled: the racing flames calm back to the rest height, and the halo
+  // keeps pulsing (every 380ms) instead of freezing.
+  const colors = sauronEye.EYE_COLORS;
+  const flameCells = (grid: Uint8Array) => {
+    let count = 0;
+    for (let y = 0; y < 7; y++) {
+      for (let x = 0; x < 28; x++) {
+        const cell = grid[y * 28 + x];
+        if (
+          cell === colors.glow ||
+          cell === colors.core ||
+          cell === colors.mid ||
+          cell === colors.outer
+        ) {
+          count++;
+        }
+      }
+    }
+    return count;
+  };
+  const calm = sauronEye.pixelEye({ state: "idle", timeMs: 0 });
+  const burst = sauronEye.pixelEye({ state: "idle", timeMs: 0, focus: true });
+  const rested = sauronEye.pixelEye({
+    state: "idle",
+    timeMs: 0,
+    focus: true,
+    settled: true,
+  });
+  expect(flameCells(burst)).toBeGreaterThan(flameCells(calm));
+  expect(flameCells(rested)).toBe(flameCells(calm));
+  const restA = rested;
+  const restMid = sauronEye.pixelEye({
+    state: "idle",
+    timeMs: 190,
+    focus: true,
+    settled: true,
+  });
+  const restB = sauronEye.pixelEye({
+    state: "idle",
+    timeMs: 380,
+    focus: true,
+    settled: true,
+  });
+  // Compare the halo shade (the flames keep their own calm flicker).
+  const haloCell = (grid: Uint8Array) => {
+    for (let i = 0; i < grid.length; i++) {
+      if (grid[i] >= colors.haloDim) return grid[i];
+    }
+    return 0;
+  };
+  expect(haloCell(restA)).toBe(haloCell(restMid));
+  expect(haloCell(restA)).not.toBe(haloCell(restB));
+  // The flames do not race when settled either: a 120ms step equals the calm frame.
+  const restLater = sauronEye.pixelEye({
+    state: "idle",
+    timeMs: 120,
+    focus: true,
+    settled: true,
+  });
+  expect(flameCells(restLater)).toBe(flameCells(restA));
+});
+
 test("sauron eye focus darts toward the line with the ray", () => {
   const base = { x: -3.8, y: 0.6 };
   const start = sauronEye.dartLook(0, base);
