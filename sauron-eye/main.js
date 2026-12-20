@@ -124,16 +124,16 @@ const HALO = {
 const RAY_CELL_PX = 4;
 const RAY_DASH = 3;
 const RAY_GAP = 3;
-const RAY_STEP_MS = 70;
+const RAY_STEP_MS = 110;
 const RAY_ROW_LIMIT = 3;
 const RAY_ROW_INSET_PX = 22;
 const RAY_MAX_CELLS = 600;
 const RAY_COLORS = [EYE_PALETTE[10], EYE_PALETTE[8], EYE_PALETTE[7]];
 
-/** Spotlight: a cone of three beams on the newest busy row the agent works
- *  in, sweeping along its text from start to end and back while a lit patch
- *  follows the moving aim and washes the letters under it. */
-const SPOT_SWEEP_MS = 1700;
+/** Spotlight: one beam on the newest busy row the agent works in, sweeping
+ *  its text slowly from start to end and back while a lit patch follows the
+ *  moving aim and washes the letters under it. */
+const SPOT_SWEEP_MS = 7000;
 const SPOT_INSET_PX = 12;
 const SPOT_HALF_W = 24;
 const SPOT_BEAM_DASH = 4;
@@ -897,8 +897,8 @@ function mountEye(element, coddy) {
     if (rayCtx) rayCtx.imageSmoothingEnabled = false;
   }
 
-  /** Draws the spotlight: a cone of three marching beams from the Eye to the
-   *  moving aim, and the lit patch that washes the letters under it. */
+  /** Draws the spotlight: one marching beam from the Eye to the moving aim,
+   *  and the lit patch that washes the letters under it. */
   function paintRays(now) {
     fitRays();
     if (!rayCtx) return;
@@ -918,24 +918,21 @@ function mountEye(element, coddy) {
     const aim = { x: spotAim.x * dpr, y: spotAim.y * dpr };
     const midX = eyeBox.x * dpr;
     const midY = ((eyeBox.top + eyeBox.bottom) / 2) * dpr;
-    const spread = Math.max(2, (eyeBox.bottom - eyeBox.top) * 0.3 * dpr);
-    for (const offset of [-spread, 0, spread]) {
-      const ray = rayCells(
-        { x: midX, y: midY + offset },
-        aim,
-        { cell, dash: SPOT_BEAM_DASH, gap: SPOT_BEAM_GAP, phase },
-      );
-      const span = Math.max(1, ray.steps - 1);
-      let lastColor = "";
-      for (const dot of ray.cells) {
-        const ratio = dot.t / span;
-        const color = RAY_COLORS[ratio < 0.34 ? 0 : ratio < 0.68 ? 1 : 2];
-        if (color !== lastColor) {
-          rayCtx.fillStyle = color;
-          lastColor = color;
-        }
-        rayCtx.fillRect(dot.x, dot.y, cell, cell);
+    const ray = rayCells(
+      { x: midX, y: midY },
+      aim,
+      { cell, dash: SPOT_BEAM_DASH, gap: SPOT_BEAM_GAP, phase },
+    );
+    const span = Math.max(1, ray.steps - 1);
+    let lastColor = "";
+    for (const dot of ray.cells) {
+      const ratio = dot.t / span;
+      const color = RAY_COLORS[ratio < 0.34 ? 0 : ratio < 0.68 ? 1 : 2];
+      if (color !== lastColor) {
+        rayCtx.fillStyle = color;
+        lastColor = color;
       }
+      rayCtx.fillRect(dot.x, dot.y, cell, cell);
     }
 
     // The lit patch: a puddle of warm pixels over the row, full in the middle

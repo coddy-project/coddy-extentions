@@ -804,12 +804,12 @@ test("sauron eye rays are marching pixel staircases", () => {
 
 test("sauron eye spotlight sweeps a busy row from end to end and back", () => {
   expect(sauronEye.spotlightSweep(0)).toBe(0);
-  expect(sauronEye.spotlightSweep(425)).toBeCloseTo(0.5);
-  expect(sauronEye.spotlightSweep(850)).toBeCloseTo(1);
-  expect(sauronEye.spotlightSweep(1275)).toBeCloseTo(0.5);
-  expect(sauronEye.spotlightSweep(1700)).toBeCloseTo(0);
-  expect(sauronEye.spotlightSweep(-425)).toBeCloseTo(0.5);
-  for (const at of [0, 120, 300, 600, 900, 1320, 1690]) {
+  expect(sauronEye.spotlightSweep(1750)).toBeCloseTo(0.5);
+  expect(sauronEye.spotlightSweep(3500)).toBeCloseTo(1);
+  expect(sauronEye.spotlightSweep(5250)).toBeCloseTo(0.5);
+  expect(sauronEye.spotlightSweep(7000)).toBeCloseTo(0);
+  expect(sauronEye.spotlightSweep(-1750)).toBeCloseTo(0.5);
+  for (const at of [0, 500, 1200, 2400, 3600, 5400, 6900]) {
     const value = sauronEye.spotlightSweep(at);
     expect(value).toBeGreaterThanOrEqual(0);
     expect(value).toBeLessThanOrEqual(1);
