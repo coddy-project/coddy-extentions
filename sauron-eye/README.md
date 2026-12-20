@@ -6,7 +6,7 @@ The Eye is pixel art: a 28x28 sprite drawn on a canvas with crisp, unsmoothed ce
 
 The session's state becomes the Eye's manners. It half-drowses and blinks while the chat is quiet, scans the line being read, follows the pointer over the transcript, turns to the composer while a draft is held, burns and locks on the writing tip while an answer streams, watches the newest row while a turn works, and burns red with a wide pupil when a permission or question prompt waits for the operator. Anything pending keeps it open: the lidless Eye never blinks while there is something to watch.
 
-While a turn runs, the Eye also throws pixel gaze rays at the rows the agent is busy in inside the transcript: its reasoning rows (`th_`), tool calls (`tc_`) and plan snapshots (`pd_`). Up to three visible busy rows get a marching staircase of 4px orange cells from the Eye to the row's text start, and the Eye's pupil looks at the newest of them.
+While a turn runs, the Eye casts a spotlight on the **last active** notice of the agent in the transcript: the newest visible reasoning row, tool call, plan snapshot, generation summary, todo list or live generation line. A new notice takes the light over as soon as it appears. Three marching pixel beams form a cone from the Eye to a spot that sweeps the noticed line from its start to its end and back; a dithered patch of warm pixels follows the spot and, blended with `screen`, washes the letters under it while the pupil follows the light.
 
 ![Eye of Sauron demonstration](screenshots/sauron-eye-demo.gif)
 
@@ -14,9 +14,11 @@ While a turn runs, the Eye also throws pixel gaze rays at the rows the agent is 
 
 ## Screenshots
 
-Gaze rays over a running turn: three busy rows of the agent in view, each with its own dashed staircase from the Eye, and a permission prompt waiting below.
+The spotlight on the last active notice of a running turn: a cone of three pixel beams from the Eye, the lit patch on the left part of the line, and the same sweep a few frames later on the right.
 
-![Gaze rays at the agent's busy rows](screenshots/rays-dark-1280.png)
+![The spotlight on the last active agent notice](screenshots/spotlight-dark-1280.png)
+
+![The spotlight later in its sweep](screenshots/spotlight-right-dark-1280.png)
 
 The resting eye beside the reading line of the transcript, in the right margin of the chat column at 1280px.
 
@@ -75,7 +77,7 @@ In the running web UI, open **Settings → Extensions**, install the ZIP, inspec
 
 - `gazeOffset` turns the vector from the eye centre to the target into an iris offset clamped to an ellipse of 16 by 10 units, saturating with distance. `approach` smooths the gaze, the eye box and the pupil width, so a jump between lines glides instead of snapping. `eyePlacement` decides between the right margin and the column's top-right corner, and clamps the box inside the transcript.
 - The eye re-measures at most every 120ms and only when something marked it dirty: a scroll anywhere in the document (capture listener), `pointermove`, a window resize, `coddy.chat.onStatusChange`, `coddy.composer.onDraftChange`, the `tabChanged`, `turnEnded` and `surfaceChanged` events, or a DOM mutation observed on `document.body`. The animation loop runs on `requestAnimationFrame` and eases the gaze and the pupil every frame; `blinkAmount` closes the lids for 190ms every 4.2 to 9 seconds, and only in `idle`.
-- Gaze rays are drawn on a second canvas the size of the window (`fitRays`), one z-layer below the eye. While `turnActive` is true, `activityRayRows` picks up to three visible `[data-row-id]` rows whose id starts with `th_`, `tc_` or `pd_`, newest first; `rowRayPoint` lands each ray at the row's text start, mid-height. `rayCells` walks one Bresenham staircase of 4px cells from the eye centre to that point and lights runs of three cells with three-cell gaps, shifted by `phase = floor(time / 70ms) % 6` so the dashes march toward the row; colour grades from pale yellow near the Eye to orange at the row. In `working` the gaze target is the newest ray's landing point; in the other turn states the pupil keeps its own target while the rays still mark the busy rows.
+- The spotlight is drawn on a second canvas the size of the window (`fitRays`), one z-layer below the eye and `mix-blend-mode: screen`, so its lit patch brightens the text under it. While a turn runs, `activityRayRows(rows, viewport, 1)` picks the single newest visible activity row: a `[data-row-id]` whose id starts with `th_`, `tc_`, `pd_`, `generation_`, `cmp_` or `goal_`, a `.thinking-row` / `.message-row-plan`, the todo checklist (`[data-testid="todo-checklist"]`) or the live generation line (`[data-testid="typing-dots-status"]`). A row whose id changes starts the sweep again. A running turn is `coddy.chat.status().turnActive`, a non-idle `activity`, any visible tool row whose `data-status` is `pending`, `in_progress` or `running` (`isLiveToolStatus`), or the live generation line. `spotlightSweep` maps time onto a 1.7s triangle wave (start, end, back) and `spotlightPoint` lands it on the row's text with a 12px inset. `rayCells` draws three Bresenham staircases of 4px cells from the top, middle and bottom of the Eye to the spot, lit in runs of four cells with two-cell gaps shifted by `phase = floor(time / 70ms) % 6` so the dashes travel away from the Eye and never back into it; colour grades from pale yellow at the Eye to orange at the spot. The pupil follows the moving spot (except in `searching`, which keeps its own side-to-side sweep).
 - The eye is hidden while there is no transcript in the DOM, and a `driftOffset` wander keeps the pupil alive when the transcript has no text lines in view.
 
 ## Compatibility and permissions
@@ -96,6 +98,6 @@ API 1 UI extension (`0.1.0`). It declares the `ui.pages` feature and the `ui.pag
 | File | Purpose |
 | --- | --- |
 | `manifest.json` | Package identity, permission and compatibility declarations. |
-| `main.js` | The extension: the pure pixel frame builder `pixelEye` with its palette, the ray helpers (`isActivityRowId`, `activityRayRows`, `rowRayPoint`, `rayCells`), line, state, gaze and placement helpers exported for `test/examples.test.ts`, the overlay mount, the measurement loop and the two canvas painters. |
+| `main.js` | The extension: the pure pixel frame builder `pixelEye` with its palette, the spotlight helpers (`isActivityRowId`, `isLiveToolStatus`, `activityRayRows`, `spotlightSweep`, `spotlightPoint`, `rayCells`), line, state, gaze and placement helpers exported for `test/examples.test.ts`, the overlay mount, the measurement loop and the two canvas painters. |
 | `style.css` | The eye box and the window-sized ray sheet: pixelated canvases, per-`data-state` drop-shadow glow, hover bob and the reduced-motion override. |
 | `screenshots/` | The demo GIF and the captures the README embeds; never part of the ZIP. |

@@ -25,6 +25,8 @@
   z-index: 1250;
   pointer-events: none;
   image-rendering: pixelated;
+  /* Screen blending turns the lit patch into light over the letters. */
+  mix-blend-mode: screen;
 }
 
 .se-canvas {

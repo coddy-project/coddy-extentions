@@ -130,6 +130,17 @@ const RAY_ROW_INSET_PX = 22;
 const RAY_MAX_CELLS = 600;
 const RAY_COLORS = [EYE_PALETTE[10], EYE_PALETTE[8], EYE_PALETTE[7]];
 
+/** Spotlight: a cone of three beams on the newest busy row the agent works
+ *  in, sweeping along its text from start to end and back while a lit patch
+ *  follows the moving aim and washes the letters under it. */
+const SPOT_SWEEP_MS = 1700;
+const SPOT_INSET_PX = 12;
+const SPOT_HALF_W = 24;
+const SPOT_BEAM_DASH = 4;
+const SPOT_BEAM_GAP = 2;
+const SPOT_COLOR = "rgba(255, 231, 160, 0.62)";
+const SPOT_EDGE_COLOR = "rgba(255, 209, 110, 0.34)";
+
 /* ---------- pure helpers (exported for test/examples.test.ts) ---------- */
 
 /** Groups the client rects of a row's text nodes into one rect per rendered
@@ -347,10 +358,19 @@ export function searchOffset(timeMs, amplitude = SEARCH_SWEEP_CELLS) {
   return Math.sin((Number(timeMs) || 0) / period) * Number(amplitude);
 }
 
-/** Whether a transcript row id names the agent's own busy work: its
- *  reasoning (`th_`), a tool call (`tc_`) or a plan snapshot (`pd_`). */
+/** Whether a transcript row id names the agent's own busy work or notice:
+ *  its reasoning (`th_`), a tool call (`tc_`), a plan snapshot (`pd_`), a
+ *  generation summary (`generation_`), a compaction (`cmp_`) or a goal turn
+ *  (`goal_`). */
 export function isActivityRowId(id) {
-  return /^(th_|tc_|pd_)/.test(String(id ?? ""));
+  return /^(th_|tc_|pd_|generation_|cmp_|goal_)/.test(String(id ?? ""));
+}
+
+/** Whether a tool row reports that it is still running. */
+export function isLiveToolStatus(status) {
+  return /^(pending|in_progress|running)$/.test(
+    String(status ?? "").trim().toLowerCase(),
+  );
 }
 
 /** The visible activity rows of the transcript, newest (lowest) first, capped
@@ -363,7 +383,7 @@ export function activityRayRows(rows, viewport, limit = RAY_ROW_LIMIT) {
   const cap = Math.max(1, Math.round(Number(limit) || RAY_ROW_LIMIT));
   const picked = [];
   for (const entry of rows ?? []) {
-    if (!isActivityRowId(entry?.id)) continue;
+    if (!(entry?.activity === true || isActivityRowId(entry?.id))) continue;
     const rect = entry?.rect;
     if (!rect) continue;
     if (!(rect.width >= 1 && rect.height >= 1)) continue;
@@ -372,6 +392,26 @@ export function activityRayRows(rows, viewport, limit = RAY_ROW_LIMIT) {
   }
   picked.sort((a, b) => b.rect.bottom - a.rect.bottom);
   return picked.slice(0, cap);
+}
+
+/** Whether a row element is one of the agent's activity notices: a thinking
+ *  or tool row, the live generation line, a plan snapshot, the todo list or
+ *  a generation summary. */
+function isActivityElement(element, id) {
+  if (isActivityRowId(id)) return true;
+  const testId = element?.getAttribute?.("data-testid") ?? "";
+  if (
+    testId === "todo-checklist" ||
+    testId === "typing-dots-status" ||
+    testId === "generation-summary"
+  ) {
+    return true;
+  }
+  return (
+    element?.classList?.contains?.("thinking-row") === true ||
+    element?.classList?.contains?.("message-row-plan") === true ||
+    element?.classList?.contains?.("message-row-todo") === true
+  );
 }
 
 /** The point of a row a ray lands on, in viewport pixels: near its text
@@ -417,7 +457,9 @@ export function rayCells(from, to, options = {}) {
   const cells = [];
   let steps = 0;
   for (let index = 0; index < limit; index++) {
-    const lit = (((index + phase) % period) + period) % period < dash;
+    // The dashes march away from `from`, so light leaves the Eye and never
+    // travels back into it.
+    const lit = (((index - phase) % period) + period) % period < dash;
     if (lit) cells.push({ x: cx * cell, y: cy * cell, t: index });
     steps++;
     if (cx === ex && cy === ey) break;
@@ -432,6 +474,31 @@ export function rayCells(from, to, options = {}) {
     }
   }
   return { cells, steps };
+}
+
+/** Where the spotlight is along the row it sweeps: a triangle wave, 0 at the
+ *  start of the line, 1 at its end, and back. */
+export function spotlightSweep(timeMs, periodMs = SPOT_SWEEP_MS) {
+  const period = Math.max(1, Number(periodMs) || SPOT_SWEEP_MS);
+  const turns = (Number(timeMs) || 0) / period;
+  const phase = turns - Math.floor(turns);
+  return 1 - Math.abs(2 * phase - 1);
+}
+
+/** The point on a row the spotlight lights at `fraction` of its sweep. */
+export function spotlightPoint(rect, fraction, inset = SPOT_INSET_PX) {
+  const left = Number(rect?.left);
+  const right = Number.isFinite(Number(rect?.right))
+    ? Number(rect.right)
+    : left + Number(rect?.width);
+  const top = Number(rect?.top);
+  const height = Number(rect?.height);
+  if (![left, right, top, height].every(Number.isFinite)) return null;
+  const pad = Math.min(Math.max(0, Number(inset) || 0), Math.max(0, right - left) / 2);
+  const from = left + pad;
+  const to = right - pad;
+  const clamped = Math.min(1, Math.max(0, Number(fraction) || 0));
+  return { x: from + (to - from) * clamped, y: top + height / 2 };
 }
 
 const CLAMP = (value, low, high) =>
@@ -599,16 +666,22 @@ function textRects(row, doc) {
   return rects;
 }
 
-/** The transcript rows in view, each with its row id and viewport rect. */
+/** The transcript rows in view, each with its row id, activity flag and
+ *  viewport rect. Besides `[data-row-id]` rows it collects the notices the
+ *  host draws outside them: the todo checklist and the live generation line. */
 function collectRows(inner, viewport) {
   const rows = [];
-  for (const row of inner.querySelectorAll("[data-row-id]")) {
+  const selector =
+    '[data-row-id], [data-testid="todo-checklist"], [data-testid="typing-dots-status"]';
+  for (const row of inner.querySelectorAll(selector)) {
     const rect = row.getBoundingClientRect();
     if (rect.width < 1 || rect.height < 1) continue;
     if (rect.bottom < viewport.top || rect.top > viewport.bottom) continue;
+    const id = row.getAttribute("data-row-id") ?? "";
     rows.push({
       row,
-      id: row.getAttribute("data-row-id") ?? "",
+      id,
+      activity: isActivityElement(row, id),
       rect: {
         left: rect.left,
         right: rect.right,
@@ -739,8 +812,10 @@ function mountEye(element, coddy) {
   let rayH = 0;
   let rayDpr = 0;
   let raysLit = false;
-  let rayFrom = { x: 0, y: 0 };
-  let rayTargets = [];
+  let spot = null;
+  let spotStartAt = 0;
+  let spotAim = null;
+  let eyeBox = null;
   let stopped = false;
   let frame = 0;
   let lastTickAt = 0;
@@ -822,26 +897,33 @@ function mountEye(element, coddy) {
     if (rayCtx) rayCtx.imageSmoothingEnabled = false;
   }
 
-  /** Draws one marching staircase of pixels from the Eye to every busy row. */
+  /** Draws the spotlight: a cone of three marching beams from the Eye to the
+   *  moving aim, and the lit patch that washes the letters under it. */
   function paintRays(now) {
     fitRays();
     if (!rayCtx) return;
-    if (!rayTargets.length) {
+    if (!spot || !spotAim || !eyeBox) {
       if (raysLit) {
         rayCtx.clearRect(0, 0, rayW, rayH);
         raysLit = false;
       }
       return;
     }
-    const cell = Math.max(2, Math.round(RAY_CELL_PX * rayDpr));
-    const period = RAY_DASH + RAY_GAP;
+    const dpr = rayDpr;
+    const cell = Math.max(2, Math.round(RAY_CELL_PX * dpr));
+    const period = SPOT_BEAM_DASH + SPOT_BEAM_GAP;
     const phase = Math.floor(now / RAY_STEP_MS) % period;
     rayCtx.clearRect(0, 0, rayW, rayH);
-    rayTargets.forEach((target, index) => {
+
+    const aim = { x: spotAim.x * dpr, y: spotAim.y * dpr };
+    const midX = eyeBox.x * dpr;
+    const midY = ((eyeBox.top + eyeBox.bottom) / 2) * dpr;
+    const spread = Math.max(2, (eyeBox.bottom - eyeBox.top) * 0.3 * dpr);
+    for (const offset of [-spread, 0, spread]) {
       const ray = rayCells(
-        { x: rayFrom.x * rayDpr, y: rayFrom.y * rayDpr },
-        { x: target.x * rayDpr, y: target.y * rayDpr },
-        { cell, dash: RAY_DASH, gap: RAY_GAP, phase: phase + index },
+        { x: midX, y: midY + offset },
+        aim,
+        { cell, dash: SPOT_BEAM_DASH, gap: SPOT_BEAM_GAP, phase },
       );
       const span = Math.max(1, ray.steps - 1);
       let lastColor = "";
@@ -854,7 +936,30 @@ function mountEye(element, coddy) {
         }
         rayCtx.fillRect(dot.x, dot.y, cell, cell);
       }
-    });
+    }
+
+    // The lit patch: a puddle of warm pixels over the row, full in the middle
+    // and dithered at its rim, that the screen blend turns into light on the
+    // text underneath.
+    const halfW = SPOT_HALF_W * dpr;
+    const halfH = Math.max(cell, (spot.rect.height / 2) * dpr);
+    const left = Math.floor((aim.x - halfW) / cell) * cell;
+    const right = Math.ceil((aim.x + halfW) / cell) * cell;
+    const top = Math.floor((aim.y - halfH) / cell) * cell;
+    const bottom = Math.ceil((aim.y + halfH) / cell) * cell;
+    for (let y = top; y < bottom; y += cell) {
+      for (let x = left; x < right; x += cell) {
+        const dx = Math.abs(x + cell / 2 - aim.x) / halfW;
+        const dy = Math.abs(y + cell / 2 - aim.y) / halfH;
+        const edge = Math.max(dx, dy);
+        if (edge > 1) continue;
+        const cellX = Math.floor(x / cell);
+        const cellY = Math.floor(y / cell);
+        if (edge > 0.7 && (cellX + cellY) % 2) continue;
+        rayCtx.fillStyle = edge > 0.55 ? SPOT_EDGE_COLOR : SPOT_COLOR;
+        rayCtx.fillRect(x, y, cell, cell);
+      }
+    }
     raysLit = true;
   }
 
@@ -868,14 +973,27 @@ function mountEye(element, coddy) {
     const viewport = scroll?.getBoundingClientRect();
     if (!scroll || !inner || !viewport || viewport.width < 120 || viewport.height < 120) {
       target = null;
-      rayTargets = [];
+      spot = null;
+      spotAim = null;
       root.hidden = true;
       return;
     }
 
     const status = readStatus(coddy);
+    const rows = collectRows(inner, viewport);
+    // The host's turn flag can lag while a tool runs or a notice is already
+    // on screen, so live rows count as a running turn as well.
+    const activeTurn =
+      status.turnActive === true ||
+      (status.activity !== "" && status.activity !== "idle") ||
+      rows.some(
+        (entry) =>
+          isLiveToolStatus(entry.row.getAttribute("data-status")) ||
+          entry.row.matches?.('[data-testid="typing-dots-status"]') === true,
+      );
     const nextState = eyeStateFor({
       ...status,
+      turnActive: activeTurn,
       atBottom: isAtBottom(scrollMetrics(scroll, win)),
       draft: composerDraft(coddy),
     });
@@ -900,7 +1018,6 @@ function mountEye(element, coddy) {
         : anchorYFor(viewport, watchingNewest);
 
     const card = nextState === "demand" ? promptCard(doc, viewport) : null;
-    const rows = collectRows(inner, viewport);
     const line = card ? null : watchedLine(rows, anchorY, doc);
     const watchedCenter = card ? card.center : line ? line.center : null;
     const placeCenter =
@@ -939,23 +1056,27 @@ function mountEye(element, coddy) {
     }
 
     const center = { x: place.x + size / 2, y: place.y + size / 2 };
-    // Rays: while a turn runs, the Eye throws its gaze at each visible row
-    // the agent is busy in - its reasoning, a tool call, a plan snapshot.
-    rayFrom = center;
-    rayTargets = status.turnActive
-      ? activityRayRows(rows, viewport, RAY_ROW_LIMIT)
-          .map((entry) => rowRayPoint(entry.rect))
-          .filter(Boolean)
-      : [];
+    eyeBox = { x: center.x, top: place.y, bottom: place.y + size };
+    // Spotlight: while a turn runs, the newest visible busy row the agent
+    // works in (reasoning, a tool call, a plan snapshot) is the one lit.
+    // A new busy row takes the light over and the sweep starts again.
+    const busy = activeTurn ? activityRayRows(rows, viewport, 1)[0] ?? null : null;
+    if (busy) {
+      if (!spot || spot.id !== busy.id) spotStartAt = now;
+      spot = { id: busy.id, rect: busy.rect };
+    } else {
+      spot = null;
+      spotAim = null;
+    }
     let point = null;
     if (nextState === "searching") {
       // The newest line is out of sight: the Eye sweeps from side to side.
       target = { x: searchOffset(now), y: 0.9 };
       return;
     }
-    if (nextState === "working" && rayTargets.length) {
-      // The Eye looks where its ray points: the newest busy row.
-      point = rayTargets[0];
+    if (nextState === "working" && spot) {
+      // The Eye looks where the spotlight lands on the busy row.
+      point = spotlightPoint(spot.rect, 0.5);
     } else if (nextState === "demand" && card) {
       point = { x: card.right, y: card.center };
     } else if (nextState === "summoned") {
@@ -994,7 +1115,22 @@ function mountEye(element, coddy) {
       }
     }
 
-    const goal = target ?? driftOffset(now);
+    if (spot) {
+      spotAim = spotlightPoint(spot.rect, spotlightSweep(now - spotStartAt));
+    } else {
+      spotAim = null;
+    }
+    let goal = target;
+    if (spotAim && eyeBox && state !== "searching") {
+      // While the spotlight sweeps the row, the pupil follows the light.
+      goal = gazeOffset(
+        { x: eyeBox.x, y: (eyeBox.top + eyeBox.bottom) / 2 },
+        spotAim,
+        MAX_GAZE_X,
+        MAX_GAZE_Y,
+      );
+    }
+    if (!goal) goal = driftOffset(now);
     pose = {
       x: approach(pose.x, goal.x, delta),
       y: approach(pose.y, goal.y, delta),

@@ -684,6 +684,9 @@ test("sauron eye knows the rows the agent is busy in", () => {
   expect(sauronEye.isActivityRowId("th_2_m9")).toBe(true);
   expect(sauronEye.isActivityRowId("tc_call_1")).toBe(true);
   expect(sauronEye.isActivityRowId("pd_m3")).toBe(true);
+  expect(sauronEye.isActivityRowId("generation_2026-12-20T15:31:41.98Z")).toBe(true);
+  expect(sauronEye.isActivityRowId("cmp_m1")).toBe(true);
+  expect(sauronEye.isActivityRowId("goal_1")).toBe(true);
   for (const id of [
     "u_1",
     "as_1",
@@ -691,13 +694,19 @@ test("sauron eye knows the rows the agent is busy in", () => {
     "pp_x",
     "qp_x",
     "wake_1",
-    "goal_1",
-    "cmp_m1",
     "",
   ]) {
     expect(sauronEye.isActivityRowId(id)).toBe(false);
   }
   expect(sauronEye.isActivityRowId(null)).toBe(false);
+
+  // A tool row tells whether it is still running.
+  for (const live of ["pending", "in_progress", "running", " In_Progress "]) {
+    expect(sauronEye.isLiveToolStatus(live)).toBe(true);
+  }
+  for (const done of ["", "completed", "failed", "cancelled", null]) {
+    expect(sauronEye.isLiveToolStatus(done)).toBe(false);
+  }
 });
 
 test("sauron eye casts its rays at the newest visible busy rows", () => {
@@ -725,6 +734,14 @@ test("sauron eye casts its rays at the newest visible busy rows", () => {
     sauronEye.activityRayRows(rows, viewport, 5).map((r: any) => r.id),
   ).toEqual(["tc_a", "tc_b", "th_1_0"]);
   expect(sauronEye.activityRayRows([], viewport)).toEqual([]);
+  // Rows outside `[data-row-id]` (the todo list, the live generation line)
+  // arrive flagged as activity.
+  const flagged = [
+    { id: "as_1", rect: row(200) },
+    { id: "", activity: true, rect: row(300) },
+  ];
+  expect(sauronEye.activityRayRows(flagged, viewport, 1).map((r: any) => r.rect.top))
+    .toEqual([300]);
   // The ray lands near the row's text start at mid-height.
   expect(
     sauronEye.rowRayPoint({ left: 100, top: 200, width: 600, height: 20 }),
@@ -747,15 +764,17 @@ test("sauron eye rays are marching pixel staircases", () => {
   const shifted = sauronEye.rayCells(
     { x: 0, y: 0 },
     { x: 40, y: 0 },
-    { cell: 4, dash: 3, gap: 3, phase: 3 },
+    { cell: 4, dash: 3, gap: 3, phase: 1 },
   );
-  expect(shifted.cells.map((c: any) => c.x)).toEqual([12, 16, 20, 36, 40]);
+  // The dashes march away from `from` (where the Eye sits): one phase step
+  // moves every lit run one cell further along the ray.
+  expect(shifted.cells.map((c: any) => c.x)).toEqual([4, 8, 12, 28, 32, 36]);
   const wrapped = sauronEye.rayCells(
     { x: 0, y: 0 },
     { x: 40, y: 0 },
     { cell: 4, dash: 3, gap: 3, phase: -1 },
   );
-  expect(wrapped.cells[0].x).toBe(4);
+  expect(wrapped.cells.map((c: any) => c.x)).toEqual([0, 4, 20, 24, 28]);
   const cut = sauronEye.rayCells(
     { x: 0, y: 0 },
     { x: 40, y: 0 },
@@ -781,4 +800,29 @@ test("sauron eye rays are marching pixel staircases", () => {
     cells: [],
     steps: 0,
   });
+});
+
+test("sauron eye spotlight sweeps a busy row from end to end and back", () => {
+  expect(sauronEye.spotlightSweep(0)).toBe(0);
+  expect(sauronEye.spotlightSweep(425)).toBeCloseTo(0.5);
+  expect(sauronEye.spotlightSweep(850)).toBeCloseTo(1);
+  expect(sauronEye.spotlightSweep(1275)).toBeCloseTo(0.5);
+  expect(sauronEye.spotlightSweep(1700)).toBeCloseTo(0);
+  expect(sauronEye.spotlightSweep(-425)).toBeCloseTo(0.5);
+  for (const at of [0, 120, 300, 600, 900, 1320, 1690]) {
+    const value = sauronEye.spotlightSweep(at);
+    expect(value).toBeGreaterThanOrEqual(0);
+    expect(value).toBeLessThanOrEqual(1);
+  }
+  const row = { left: 100, right: 700, top: 200, height: 24, width: 600 };
+  expect(sauronEye.spotlightPoint(row, 0)).toEqual({ x: 112, y: 212 });
+  expect(sauronEye.spotlightPoint(row, 0.5)).toEqual({ x: 400, y: 212 });
+  expect(sauronEye.spotlightPoint(row, 1)).toEqual({ x: 688, y: 212 });
+  // A fraction past either end stays on the row.
+  expect(sauronEye.spotlightPoint(row, 5)).toEqual({ x: 688, y: 212 });
+  expect(sauronEye.spotlightPoint(row, -3)).toEqual({ x: 112, y: 212 });
+  // A row narrower than the insets keeps the spot inside its own text.
+  expect(sauronEye.spotlightPoint({ left: 100, top: 0, width: 20, height: 20 }, 1))
+    .toEqual({ x: 110, y: 10 });
+  expect(sauronEye.spotlightPoint(null, 0.5)).toBeNull();
 });
