@@ -119,6 +119,17 @@ const HALO = {
   demand: "haloDemand",
 };
 
+/** Gaze rays: a marching staircase of RAY_CELL_PX squares from the Eye to
+ *  each transcript row the agent is busy in. */
+const RAY_CELL_PX = 4;
+const RAY_DASH = 3;
+const RAY_GAP = 3;
+const RAY_STEP_MS = 70;
+const RAY_ROW_LIMIT = 3;
+const RAY_ROW_INSET_PX = 22;
+const RAY_MAX_CELLS = 600;
+const RAY_COLORS = [EYE_PALETTE[10], EYE_PALETTE[8], EYE_PALETTE[7]];
+
 /* ---------- pure helpers (exported for test/examples.test.ts) ---------- */
 
 /** Groups the client rects of a row's text nodes into one rect per rendered
@@ -336,6 +347,93 @@ export function searchOffset(timeMs, amplitude = SEARCH_SWEEP_CELLS) {
   return Math.sin((Number(timeMs) || 0) / period) * Number(amplitude);
 }
 
+/** Whether a transcript row id names the agent's own busy work: its
+ *  reasoning (`th_`), a tool call (`tc_`) or a plan snapshot (`pd_`). */
+export function isActivityRowId(id) {
+  return /^(th_|tc_|pd_)/.test(String(id ?? ""));
+}
+
+/** The visible activity rows of the transcript, newest (lowest) first, capped
+ *  at `limit`. Rows are `{ id, rect }` entries in viewport coordinates. */
+export function activityRayRows(rows, viewport, limit = RAY_ROW_LIMIT) {
+  const top = Number(viewport?.top) || 0;
+  const bottom = Number.isFinite(Number(viewport?.bottom))
+    ? Number(viewport.bottom)
+    : top + Math.max(0, Number(viewport?.height) || 0);
+  const cap = Math.max(1, Math.round(Number(limit) || RAY_ROW_LIMIT));
+  const picked = [];
+  for (const entry of rows ?? []) {
+    if (!isActivityRowId(entry?.id)) continue;
+    const rect = entry?.rect;
+    if (!rect) continue;
+    if (!(rect.width >= 1 && rect.height >= 1)) continue;
+    if (rect.bottom < top || rect.top > bottom) continue;
+    picked.push({ id: String(entry.id), rect });
+  }
+  picked.sort((a, b) => b.rect.bottom - a.rect.bottom);
+  return picked.slice(0, cap);
+}
+
+/** The point of a row a ray lands on, in viewport pixels: near its text
+ *  start, at mid-height. */
+export function rowRayPoint(rect, inset = RAY_ROW_INSET_PX) {
+  const left = Number(rect?.left);
+  const width = Number(rect?.width);
+  const top = Number(rect?.top);
+  const height = Number(rect?.height);
+  if (![left, width, top, height].every(Number.isFinite)) return null;
+  return {
+    x: left + Math.min(Math.max(0, Number(inset) || 0), Math.max(0, width * 0.3)),
+    y: top + height / 2,
+  };
+}
+
+/** One gaze ray as pixel cells: a Bresenham staircase of `cell`-sized
+ *  squares from `from` to `to`, lit in runs of `dash` cells with `gap` dark
+ *  cells between them, shifted by `phase` so the dashes march. Returns the
+ *  lit cells (viewport pixels of each cell's top-left corner, plus `t`, the
+ *  step index) and `steps`, the number of cells the line crosses. */
+export function rayCells(from, to, options = {}) {
+  const cell = Math.max(1, Number(options.cell) || RAY_CELL_PX);
+  const dash = Math.max(1, Math.round(Number(options.dash) || RAY_DASH));
+  const gap = Math.max(0, Math.round(Number(options.gap ?? RAY_GAP)));
+  const phase = Math.round(Number(options.phase) || 0);
+  const limit = Math.max(1, Math.round(Number(options.limit) || RAY_MAX_CELLS));
+  const fx = Number(from?.x);
+  const fy = Number(from?.y);
+  const tx = Number(to?.x);
+  const ty = Number(to?.y);
+  if (![fx, fy, tx, ty].every(Number.isFinite)) return { cells: [], steps: 0 };
+  let cx = Math.floor(fx / cell);
+  let cy = Math.floor(fy / cell);
+  const ex = Math.floor(tx / cell);
+  const ey = Math.floor(ty / cell);
+  const dx = Math.abs(ex - cx);
+  const dy = Math.abs(ey - cy);
+  const sx = cx < ex ? 1 : -1;
+  const sy = cy < ey ? 1 : -1;
+  let err = dx - dy;
+  const period = dash + gap;
+  const cells = [];
+  let steps = 0;
+  for (let index = 0; index < limit; index++) {
+    const lit = (((index + phase) % period) + period) % period < dash;
+    if (lit) cells.push({ x: cx * cell, y: cy * cell, t: index });
+    steps++;
+    if (cx === ex && cy === ey) break;
+    const e2 = 2 * err;
+    if (e2 > -dy) {
+      err -= dy;
+      cx += sx;
+    }
+    if (e2 < dx) {
+      err += dx;
+      cy += sy;
+    }
+  }
+  return { cells, steps };
+}
+
 const CLAMP = (value, low, high) =>
   value < low ? low : value > high ? high : value;
 
@@ -501,22 +599,42 @@ function textRects(row, doc) {
   return rects;
 }
 
-/** The rendered line nearest `anchorY` among the transcript rows in view. */
-function watchedLine(inner, viewport, anchorY, doc) {
+/** The transcript rows in view, each with its row id and viewport rect. */
+function collectRows(inner, viewport) {
   const rows = [];
   for (const row of inner.querySelectorAll("[data-row-id]")) {
     const rect = row.getBoundingClientRect();
     if (rect.width < 1 || rect.height < 1) continue;
     if (rect.bottom < viewport.top || rect.top > viewport.bottom) continue;
-    const distance = anchorY < rect.top
-      ? rect.top - anchorY
-      : anchorY > rect.bottom
-        ? anchorY - rect.bottom
-        : 0;
-    rows.push({ row, distance });
+    rows.push({
+      row,
+      id: row.getAttribute("data-row-id") ?? "",
+      rect: {
+        left: rect.left,
+        right: rect.right,
+        top: rect.top,
+        bottom: rect.bottom,
+        width: rect.width,
+        height: rect.height,
+      },
+    });
   }
-  rows.sort((a, b) => a.distance - b.distance);
-  for (const entry of rows.slice(0, ROW_SCAN_LIMIT)) {
+  return rows;
+}
+
+/** The rendered line nearest `anchorY` among the transcript rows in view. */
+function watchedLine(rows, anchorY, doc) {
+  const byAnchor = rows
+    .map((entry) => ({
+      row: entry.row,
+      distance: anchorY < entry.rect.top
+        ? entry.rect.top - anchorY
+        : anchorY > entry.rect.bottom
+          ? anchorY - entry.rect.bottom
+          : 0,
+    }))
+    .sort((a, b) => a.distance - b.distance);
+  for (const entry of byAnchor.slice(0, ROW_SCAN_LIMIT)) {
     const lines = linesFromRects(textRects(entry.row, doc));
     if (!lines.length) continue;
     const index = watchedLineIndex(lines, anchorY);
@@ -608,10 +726,21 @@ function mountEye(element, coddy) {
   canvas.className = "se-canvas";
   canvas.setAttribute("aria-hidden", "true");
   root.append(canvas);
+  const rays = doc.createElement("canvas");
+  rays.className = "se-rays";
+  rays.setAttribute("aria-hidden", "true");
+  element.append(rays);
   element.append(root);
 
   let ctx = null;
   let cellPx = 0;
+  let rayCtx = null;
+  let rayW = 0;
+  let rayH = 0;
+  let rayDpr = 0;
+  let raysLit = false;
+  let rayFrom = { x: 0, y: 0 };
+  let rayTargets = [];
   let stopped = false;
   let frame = 0;
   let lastTickAt = 0;
@@ -678,6 +807,57 @@ function mountEye(element, coddy) {
     }
   }
 
+  /** The ray canvas covers the window, so one beam can reach any row. */
+  function fitRays() {
+    const dpr = win.devicePixelRatio || 1;
+    const width = Math.max(1, Math.round(win.innerWidth * dpr));
+    const height = Math.max(1, Math.round(win.innerHeight * dpr));
+    if (rayCtx && width === rayW && height === rayH && dpr === rayDpr) return;
+    rayW = width;
+    rayH = height;
+    rayDpr = dpr;
+    rays.width = width;
+    rays.height = height;
+    rayCtx = rays.getContext("2d");
+    if (rayCtx) rayCtx.imageSmoothingEnabled = false;
+  }
+
+  /** Draws one marching staircase of pixels from the Eye to every busy row. */
+  function paintRays(now) {
+    fitRays();
+    if (!rayCtx) return;
+    if (!rayTargets.length) {
+      if (raysLit) {
+        rayCtx.clearRect(0, 0, rayW, rayH);
+        raysLit = false;
+      }
+      return;
+    }
+    const cell = Math.max(2, Math.round(RAY_CELL_PX * rayDpr));
+    const period = RAY_DASH + RAY_GAP;
+    const phase = Math.floor(now / RAY_STEP_MS) % period;
+    rayCtx.clearRect(0, 0, rayW, rayH);
+    rayTargets.forEach((target, index) => {
+      const ray = rayCells(
+        { x: rayFrom.x * rayDpr, y: rayFrom.y * rayDpr },
+        { x: target.x * rayDpr, y: target.y * rayDpr },
+        { cell, dash: RAY_DASH, gap: RAY_GAP, phase: phase + index },
+      );
+      const span = Math.max(1, ray.steps - 1);
+      let lastColor = "";
+      for (const dot of ray.cells) {
+        const ratio = dot.t / span;
+        const color = RAY_COLORS[ratio < 0.34 ? 0 : ratio < 0.68 ? 1 : 2];
+        if (color !== lastColor) {
+          rayCtx.fillStyle = color;
+          lastColor = color;
+        }
+        rayCtx.fillRect(dot.x, dot.y, cell, cell);
+      }
+    });
+    raysLit = true;
+  }
+
   function measure(now) {
     measuredAt = now;
     dirty = false;
@@ -688,6 +868,7 @@ function mountEye(element, coddy) {
     const viewport = scroll?.getBoundingClientRect();
     if (!scroll || !inner || !viewport || viewport.width < 120 || viewport.height < 120) {
       target = null;
+      rayTargets = [];
       root.hidden = true;
       return;
     }
@@ -719,7 +900,8 @@ function mountEye(element, coddy) {
         : anchorYFor(viewport, watchingNewest);
 
     const card = nextState === "demand" ? promptCard(doc, viewport) : null;
-    const line = card ? null : watchedLine(inner, viewport, anchorY, doc);
+    const rows = collectRows(inner, viewport);
+    const line = card ? null : watchedLine(rows, anchorY, doc);
     const watchedCenter = card ? card.center : line ? line.center : null;
     const placeCenter =
       nextState === "summoned"
@@ -757,13 +939,24 @@ function mountEye(element, coddy) {
     }
 
     const center = { x: place.x + size / 2, y: place.y + size / 2 };
+    // Rays: while a turn runs, the Eye throws its gaze at each visible row
+    // the agent is busy in - its reasoning, a tool call, a plan snapshot.
+    rayFrom = center;
+    rayTargets = status.turnActive
+      ? activityRayRows(rows, viewport, RAY_ROW_LIMIT)
+          .map((entry) => rowRayPoint(entry.rect))
+          .filter(Boolean)
+      : [];
     let point = null;
     if (nextState === "searching") {
       // The newest line is out of sight: the Eye sweeps from side to side.
       target = { x: searchOffset(now), y: 0.9 };
       return;
     }
-    if (nextState === "demand" && card) {
+    if (nextState === "working" && rayTargets.length) {
+      // The Eye looks where its ray points: the newest busy row.
+      point = rayTargets[0];
+    } else if (nextState === "demand" && card) {
       point = { x: card.right, y: card.center };
     } else if (nextState === "summoned") {
       point = composerField(doc);
@@ -822,6 +1015,7 @@ function mountEye(element, coddy) {
       nextBlinkAt = Math.max(nextBlinkAt, now + BLINK_MIN_GAP_MS);
     }
     paint(now, blink);
+    paintRays(now);
   }
 
   const observer = new win.MutationObserver(markDirty);

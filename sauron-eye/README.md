@@ -6,11 +6,17 @@ The Eye is pixel art: a 28x28 sprite drawn on a canvas with crisp, unsmoothed ce
 
 The session's state becomes the Eye's manners. It half-drowses and blinks while the chat is quiet, scans the line being read, follows the pointer over the transcript, turns to the composer while a draft is held, burns and locks on the writing tip while an answer streams, watches the newest row while a turn works, and burns red with a wide pupil when a permission or question prompt waits for the operator. Anything pending keeps it open: the lidless Eye never blinks while there is something to watch.
 
+While a turn runs, the Eye also throws pixel gaze rays at the rows the agent is busy in inside the transcript: its reasoning rows (`th_`), tool calls (`tc_`) and plan snapshots (`pd_`). Up to three visible busy rows get a marching staircase of 4px orange cells from the Eye to the row's text start, and the Eye's pupil looks at the newest of them.
+
 ![Eye of Sauron demonstration](screenshots/sauron-eye-demo.gif)
 
 *Moving the pointer down the lines, holding a draft in the composer, then sending a brief prompt: the eye rides the pointed line, turns down to the composer, and burns while the answer streams (1280px, dark theme).*
 
 ## Screenshots
+
+Gaze rays over a running turn: three busy rows of the agent in view, each with its own dashed staircase from the Eye, and a permission prompt waiting below.
+
+![Gaze rays at the agent's busy rows](screenshots/rays-dark-1280.png)
 
 The resting eye beside the reading line of the transcript, in the right margin of the chat column at 1280px.
 
@@ -69,6 +75,7 @@ In the running web UI, open **Settings → Extensions**, install the ZIP, inspec
 
 - `gazeOffset` turns the vector from the eye centre to the target into an iris offset clamped to an ellipse of 16 by 10 units, saturating with distance. `approach` smooths the gaze, the eye box and the pupil width, so a jump between lines glides instead of snapping. `eyePlacement` decides between the right margin and the column's top-right corner, and clamps the box inside the transcript.
 - The eye re-measures at most every 120ms and only when something marked it dirty: a scroll anywhere in the document (capture listener), `pointermove`, a window resize, `coddy.chat.onStatusChange`, `coddy.composer.onDraftChange`, the `tabChanged`, `turnEnded` and `surfaceChanged` events, or a DOM mutation observed on `document.body`. The animation loop runs on `requestAnimationFrame` and eases the gaze and the pupil every frame; `blinkAmount` closes the lids for 190ms every 4.2 to 9 seconds, and only in `idle`.
+- Gaze rays are drawn on a second canvas the size of the window (`fitRays`), one z-layer below the eye. While `turnActive` is true, `activityRayRows` picks up to three visible `[data-row-id]` rows whose id starts with `th_`, `tc_` or `pd_`, newest first; `rowRayPoint` lands each ray at the row's text start, mid-height. `rayCells` walks one Bresenham staircase of 4px cells from the eye centre to that point and lights runs of three cells with three-cell gaps, shifted by `phase = floor(time / 70ms) % 6` so the dashes march toward the row; colour grades from pale yellow near the Eye to orange at the row. In `working` the gaze target is the newest ray's landing point; in the other turn states the pupil keeps its own target while the rays still mark the busy rows.
 - The eye is hidden while there is no transcript in the DOM, and a `driftOffset` wander keeps the pupil alive when the transcript has no text lines in view.
 
 ## Compatibility and permissions
@@ -89,6 +96,6 @@ API 1 UI extension (`0.1.0`). It declares the `ui.pages` feature and the `ui.pag
 | File | Purpose |
 | --- | --- |
 | `manifest.json` | Package identity, permission and compatibility declarations. |
-| `main.js` | The extension: the pure pixel frame builder `pixelEye` with its palette, line, state, gaze and placement helpers exported for `test/examples.test.ts`, the overlay mount, the measurement loop and the canvas painter. |
-| `style.css` | The eye box: pixelated canvas, per-`data-state` drop-shadow glow, hover bob and the reduced-motion override. |
+| `main.js` | The extension: the pure pixel frame builder `pixelEye` with its palette, the ray helpers (`isActivityRowId`, `activityRayRows`, `rowRayPoint`, `rayCells`), line, state, gaze and placement helpers exported for `test/examples.test.ts`, the overlay mount, the measurement loop and the two canvas painters. |
+| `style.css` | The eye box and the window-sized ray sheet: pixelated canvases, per-`data-state` drop-shadow glow, hover bob and the reduced-motion override. |
 | `screenshots/` | The demo GIF and the captures the README embeds; never part of the ZIP. |

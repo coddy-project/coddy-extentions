@@ -16,6 +16,17 @@
   display: none;
 }
 
+/* Gaze rays: a window-sized sheet of pixel beams under the eye. */
+.se-rays {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1250;
+  pointer-events: none;
+  image-rendering: pixelated;
+}
+
 .se-canvas {
   display: block;
   width: 100%;

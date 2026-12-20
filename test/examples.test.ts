@@ -678,3 +678,107 @@ test("sauron eye moves the pixel iris with the gaze and fires the flames", () =>
     Array.from(idleFlame).join(","),
   );
 });
+
+test("sauron eye knows the rows the agent is busy in", () => {
+  expect(sauronEye.isActivityRowId("th_1_0")).toBe(true);
+  expect(sauronEye.isActivityRowId("th_2_m9")).toBe(true);
+  expect(sauronEye.isActivityRowId("tc_call_1")).toBe(true);
+  expect(sauronEye.isActivityRowId("pd_m3")).toBe(true);
+  for (const id of [
+    "u_1",
+    "as_1",
+    "as_2_1",
+    "pp_x",
+    "qp_x",
+    "wake_1",
+    "goal_1",
+    "cmp_m1",
+    "",
+  ]) {
+    expect(sauronEye.isActivityRowId(id)).toBe(false);
+  }
+  expect(sauronEye.isActivityRowId(null)).toBe(false);
+});
+
+test("sauron eye casts its rays at the newest visible busy rows", () => {
+  const row = (top: number) => ({
+    top,
+    bottom: top + 20,
+    left: 100,
+    right: 700,
+    width: 600,
+    height: 20,
+  });
+  const rows = [
+    { id: "th_1_0", rect: row(100) },
+    { id: "tc_a", rect: row(400) },
+    { id: "u_1", rect: row(300) },
+    { id: "as_1", rect: row(500) },
+    { id: "tc_b", rect: row(150) },
+    { id: "th_9_9", rect: row(2000) },
+  ];
+  const viewport = { top: 0, bottom: 900, height: 900 };
+  expect(
+    sauronEye.activityRayRows(rows, viewport, 2).map((r: any) => r.id),
+  ).toEqual(["tc_a", "tc_b"]);
+  expect(
+    sauronEye.activityRayRows(rows, viewport, 5).map((r: any) => r.id),
+  ).toEqual(["tc_a", "tc_b", "th_1_0"]);
+  expect(sauronEye.activityRayRows([], viewport)).toEqual([]);
+  // The ray lands near the row's text start at mid-height.
+  expect(
+    sauronEye.rowRayPoint({ left: 100, top: 200, width: 600, height: 20 }),
+  ).toEqual({ x: 122, y: 210 });
+  expect(
+    sauronEye.rowRayPoint({ left: 100, top: 200, width: 40, height: 20 }),
+  ).toEqual({ x: 112, y: 210 });
+  expect(sauronEye.rowRayPoint(null)).toBeNull();
+});
+
+test("sauron eye rays are marching pixel staircases", () => {
+  const flat = sauronEye.rayCells(
+    { x: 0, y: 0 },
+    { x: 40, y: 0 },
+    { cell: 4, dash: 3, gap: 3, phase: 0 },
+  );
+  expect(flat.steps).toBe(11);
+  expect(flat.cells.map((c: any) => c.x)).toEqual([0, 4, 8, 24, 28, 32]);
+  expect(flat.cells.every((c: any) => c.y === 0)).toBe(true);
+  const shifted = sauronEye.rayCells(
+    { x: 0, y: 0 },
+    { x: 40, y: 0 },
+    { cell: 4, dash: 3, gap: 3, phase: 3 },
+  );
+  expect(shifted.cells.map((c: any) => c.x)).toEqual([12, 16, 20, 36, 40]);
+  const wrapped = sauronEye.rayCells(
+    { x: 0, y: 0 },
+    { x: 40, y: 0 },
+    { cell: 4, dash: 3, gap: 3, phase: -1 },
+  );
+  expect(wrapped.cells[0].x).toBe(4);
+  const cut = sauronEye.rayCells(
+    { x: 0, y: 0 },
+    { x: 40, y: 0 },
+    { cell: 4, dash: 3, gap: 3, phase: 0, limit: 3 },
+  );
+  expect(cut.steps).toBe(3);
+  expect(cut.cells.map((c: any) => c.x)).toEqual([0, 4, 8]);
+  const vertical = sauronEye.rayCells(
+    { x: 0, y: 0 },
+    { x: 0, y: 40 },
+    { cell: 4, dash: 3, gap: 3, phase: 0 },
+  );
+  expect(vertical.cells.map((c: any) => c.y)).toEqual([0, 4, 8, 24, 28, 32]);
+  expect(vertical.cells.every((c: any) => c.x === 0)).toBe(true);
+  const same = sauronEye.rayCells(
+    { x: 3, y: 3 },
+    { x: 3, y: 3 },
+    { cell: 4, dash: 3, gap: 3, phase: 0 },
+  );
+  expect(same.steps).toBe(1);
+  expect(same.cells).toEqual([{ x: 0, y: 0, t: 0 }]);
+  expect(sauronEye.rayCells({ x: Number.NaN, y: 0 }, { x: 1, y: 1 })).toEqual({
+    cells: [],
+    steps: 0,
+  });
+});
