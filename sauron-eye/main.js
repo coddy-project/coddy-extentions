@@ -374,6 +374,25 @@ export function isActivityRowId(id) {
   return /^(th_|tc_|cmp_|goal_)/.test(String(id ?? ""));
 }
 
+/** Whether a transcript row id opens a turn of the user: a prompt (`u_`) or
+ *  a background wake (`wake_`). Rows above the last of these belong to an
+ *  earlier turn and are never the spotlight's target. */
+export function isTurnStartRowId(id) {
+  return /^(u_|wake_)/.test(String(id ?? ""));
+}
+
+/** For row ids in document order: which of them sit after the last turn of
+ *  the user (`u_` or `wake_`). Every row before it, and every row when the
+ *  transcript has no turn start in view, is false. */
+export function turnActivityFlags(ids) {
+  const list = Array.from(ids ?? [], (id) => String(id ?? ""));
+  let boundary = -1;
+  list.forEach((id, index) => {
+    if (isTurnStartRowId(id)) boundary = index;
+  });
+  return list.map((_, index) => boundary >= 0 && index > boundary);
+}
+
 /** The vertical band of the scroller the reader actually sees: below a
  *  sticky chat header and above the composer bar when either overlaps the
  *  scroller. */
@@ -449,7 +468,14 @@ export function activityRayRows(rows, viewport, limit = RAY_ROW_LIMIT) {
   const cap = Math.max(1, Math.round(Number(limit) || RAY_ROW_LIMIT));
   const picked = [];
   for (const entry of rows ?? []) {
-    if (!(entry?.activity === true || isActivityRowId(entry?.id))) continue;
+    // A row from the DOM carries its own `activity` flag, which already
+    // respects the last user prompt and the collapsed state; a bare `{ id }`
+    // entry falls back to the id alone.
+    const allowed =
+      entry?.activity === undefined
+        ? isActivityRowId(entry?.id)
+        : entry.activity === true;
+    if (!allowed) continue;
     const rect = entry?.rect;
     if (!rect) continue;
     if (!(rect.width >= 1 && rect.height >= 1)) continue;
@@ -738,19 +764,24 @@ function textRects(row, doc) {
   return rects;
 }
 
-/** The transcript rows in view, each with its row id, thought flag (a
- *  collapsed agent thought row) and viewport rect. */
+/** The transcript rows in view, each with its row id, thought flag and
+ *  viewport rect. Only a collapsed thought row that sits after the last
+ *  user prompt of the transcript is flagged: the thoughts of an earlier
+ *  turn are not the current one. */
 function collectRows(inner, viewport) {
   const rows = [];
-  for (const row of inner.querySelectorAll("[data-row-id]")) {
+  const nodes = Array.from(inner.querySelectorAll("[data-row-id]"));
+  const ids = nodes.map((row) => row.getAttribute("data-row-id") ?? "");
+  const current = turnActivityFlags(ids);
+  nodes.forEach((row, index) => {
     const rect = row.getBoundingClientRect();
-    if (rect.width < 1 || rect.height < 1) continue;
-    if (rect.bottom < viewport.top || rect.top > viewport.bottom) continue;
-    const id = row.getAttribute("data-row-id") ?? "";
+    if (rect.width < 1 || rect.height < 1) return;
+    if (rect.bottom < viewport.top || rect.top > viewport.bottom) return;
+    const id = ids[index];
     rows.push({
       row,
       id,
-      activity: isActivityElement(row, id),
+      activity: current[index] === true && isActivityElement(row, id),
       rect: {
         left: rect.left,
         right: rect.right,
@@ -760,7 +791,7 @@ function collectRows(inner, viewport) {
         height: rect.height,
       },
     });
-  }
+  });
   return rows;
 }
 

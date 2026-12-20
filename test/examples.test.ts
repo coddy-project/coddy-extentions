@@ -890,6 +890,49 @@ test("sauron eye reads only the visible band between header and composer", () =>
   expect(sauronEye.activityRayRows([hidden], view, 1)).toEqual([]);
 });
 
+test("sauron eye ignores thoughts from an earlier turn", () => {
+  expect(sauronEye.isTurnStartRowId("u_5")).toBe(true);
+  expect(sauronEye.isTurnStartRowId("wake_2")).toBe(true);
+  for (const id of ["as_5", "th_5_0", "tc_a", "goal_1", "generation_1", "", null]) {
+    expect(sauronEye.isTurnStartRowId(id)).toBe(false);
+  }
+  // The last user prompt is the boundary: rows above it are an earlier turn,
+  // the rows after it belong to the turn that prompt opened.
+  expect(sauronEye.turnActivityFlags(["u_1", "as_1", "th_1_0"])).toEqual([
+    false,
+    true,
+    true,
+  ]);
+  expect(
+    sauronEye.turnActivityFlags(["th_1_0", "tc_a", "u_2", "as_2"]),
+  ).toEqual([false, false, false, true]);
+  expect(
+    sauronEye.turnActivityFlags(["u_1", "th_1_0", "u_2", "as_2", "th_2_1", "tc_x"]),
+  ).toEqual([false, false, false, true, true, true]);
+  // No turn start in view: nothing is the current turn's thought.
+  expect(sauronEye.turnActivityFlags(["th_1_0", "tc_a"])).toEqual([false, false]);
+  expect(sauronEye.turnActivityFlags([])).toEqual([]);
+
+  const view = { top: 0, bottom: 900 };
+  const row = (top: number) => ({
+    left: 100,
+    right: 700,
+    top,
+    bottom: top + 20,
+    width: 600,
+    height: 20,
+  });
+  // A DOM row flagged activity:false is not a target even with a thought id.
+  const rows = [
+    { id: "th_1_0", activity: false, rect: row(100) },
+    { id: "tc_x", activity: true, rect: row(400) },
+  ];
+  expect(sauronEye.activityRayRows(rows, view, 1).map((r: any) => r.id)).toEqual([
+    "tc_x",
+  ]);
+  expect(sauronEye.activityRayRows(rows.slice(0, 1), view, 1)).toEqual([]);
+});
+
 test("sauron eye is calm outside the text and excited on it", () => {
   const band = { top: 72, bottom: 721 };
   const column = { left: 222, right: 1142 };
