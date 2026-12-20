@@ -474,3 +474,96 @@ test("sauron eye blinks shut and drifts while idle", () => {
     expect(Math.abs(drift.y)).toBeLessThanOrEqual(3);
   }
 });
+
+test("sauron eye turns session states into its manners", () => {
+  expect(
+    sauronEye.eyeStateFor({ turnActive: false, activity: "idle", draft: "" }),
+  ).toBe("idle");
+  expect(
+    sauronEye.eyeStateFor({
+      turnActive: false,
+      activity: "idle",
+      draft: "  a held draft  ",
+    }),
+  ).toBe("summoned");
+  expect(
+    sauronEye.eyeStateFor({
+      turnActive: true,
+      activity: "writing",
+      atBottom: true,
+    }),
+  ).toBe("writing");
+  expect(
+    sauronEye.eyeStateFor({
+      turnActive: true,
+      activity: "thinking",
+      atBottom: true,
+    }),
+  ).toBe("working");
+  // The Ring is out of sight: a running turn read from far up the transcript.
+  expect(
+    sauronEye.eyeStateFor({
+      turnActive: true,
+      activity: "writing",
+      atBottom: false,
+    }),
+  ).toBe("searching");
+  // A pending decision outweighs every other state.
+  for (const input of [
+    { turnActive: true, activity: "permission", atBottom: false },
+    { turnActive: false, permissionPending: true, draft: "draft" },
+    { turnActive: true, activity: "writing", questionPending: true },
+  ]) {
+    expect(sauronEye.eyeStateFor(input)).toBe("demand");
+  }
+});
+
+test("sauron eye is lidless while anything is pending and widens for a demand", () => {
+  expect(sauronEye.blinkAllowed("idle")).toBe(true);
+  for (const state of [
+    "summoned",
+    "working",
+    "writing",
+    "searching",
+    "demand",
+  ]) {
+    expect(sauronEye.blinkAllowed(state)).toBe(false);
+  }
+  expect(sauronEye.pupilRadiusFor("demand")).toBeGreaterThan(
+    sauronEye.pupilRadiusFor("writing"),
+  );
+  expect(sauronEye.pupilRadiusFor("writing")).toBeGreaterThan(
+    sauronEye.pupilRadiusFor("idle"),
+  );
+  expect(sauronEye.pupilRadiusFor("nonsense")).toBe(
+    sauronEye.pupilRadiusFor("idle"),
+  );
+});
+
+test("sauron eye sees its writing tip only at the bottom of the transcript", () => {
+  expect(
+    sauronEye.isAtBottom({ scrollHeight: 2400, clientHeight: 700, scrollTop: 1700 }),
+  ).toBe(true);
+  expect(
+    sauronEye.isAtBottom({ scrollHeight: 2400, clientHeight: 700, scrollTop: 1680 }),
+  ).toBe(true);
+  expect(
+    sauronEye.isAtBottom({ scrollHeight: 2400, clientHeight: 700, scrollTop: 1600 }),
+  ).toBe(false);
+  expect(sauronEye.isAtBottom({})).toBe(true);
+});
+
+test("sauron eye reads along a resting line and sweeps when searching", () => {
+  expect(sauronEye.scanFraction(0)).toBeCloseTo(0.5);
+  expect(sauronEye.scanFraction(1500 * Math.PI * 0.5)).toBeCloseTo(1);
+  expect(sauronEye.scanFraction(-1500 * Math.PI * 0.5)).toBeCloseTo(0);
+  for (const at of [0, 90, 200, 340, 520]) {
+    const fraction = sauronEye.scanFraction(at);
+    expect(fraction).toBeGreaterThanOrEqual(0);
+    expect(fraction).toBeLessThanOrEqual(1);
+    expect(Math.abs(sauronEye.searchOffset(at))).toBeLessThanOrEqual(15);
+  }
+  expect(sauronEye.searchOffset(0)).toBe(0);
+  expect(sauronEye.searchOffset(220 * Math.PI * 0.5)).toBeCloseTo(15);
+  expect(sauronEye.searchOffset(220 * Math.PI * 1.5)).toBeCloseTo(-15);
+});

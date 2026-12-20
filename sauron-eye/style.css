@@ -1,10 +1,11 @@
-/* Eye of Sauron: the floating eye box. The extension positions it from
-   JavaScript, so only the look and the idle motion live here. */
+/* Eye of Sauron: the floating eye box. The extension positions it and drives
+   the gaze, the pupil and the blink from JavaScript; this file holds the look
+   and the attention states, one per data-state the session reports. */
 
 .se-eye {
   position: fixed;
-  width: 104px;
-  height: 104px;
+  width: 112px;
+  height: 112px;
   z-index: 1251;
   pointer-events: none;
   filter: drop-shadow(0 6px 18px rgba(255, 92, 0, 0.35));
@@ -26,6 +27,7 @@
   transform-box: fill-box;
   transform-origin: 50% 50%;
   animation: se-pulse 3.4s ease-in-out infinite;
+  opacity: 0.75;
 }
 
 .se-flame {
@@ -41,15 +43,67 @@
   animation-delay: -1.6s;
 }
 
-/* While the chat writes, the eye burns hotter and the fire licks faster. */
-.se-eye--burning {
-  filter: drop-shadow(0 0 24px rgba(255, 106, 0, 0.75));
+/* idle: the chat is quiet, the Eye half-drowses beside the line being read. */
+.se-eye[data-state="idle"] {
+  filter: drop-shadow(0 4px 14px rgba(255, 92, 0, 0.28));
 }
-.se-eye--burning .se-halo {
-  animation-duration: 1.5s;
+.se-eye[data-state="idle"] .se-halo {
+  animation-duration: 4.2s;
 }
-.se-eye--burning .se-flame {
+.se-eye[data-state="idle"] .se-flame {
+  animation-duration: 2.8s;
+}
+
+/* summoned: a draft is held in the composer - the Eye turns to the wearer. */
+.se-eye[data-state="summoned"] {
+  filter: drop-shadow(0 6px 18px rgba(255, 120, 20, 0.4));
+}
+.se-eye[data-state="summoned"] .se-halo {
+  animation-duration: 3s;
+}
+
+/* working: a turn runs, the tower sees its work in the transcript. */
+.se-eye[data-state="working"] {
+  filter: drop-shadow(0 6px 20px rgba(255, 106, 0, 0.5));
+}
+.se-eye[data-state="working"] .se-halo {
+  animation-duration: 2.2s;
+}
+.se-eye[data-state="working"] .se-flame {
+  animation-duration: 1.7s;
+}
+
+/* writing: the Ring is being forged - the Eye burns and locks on the tip. */
+.se-eye[data-state="writing"] {
+  filter: drop-shadow(0 0 26px rgba(255, 106, 0, 0.78));
+}
+.se-eye[data-state="writing"] .se-halo {
+  animation-duration: 1.4s;
+}
+.se-eye[data-state="writing"] .se-flame {
   animation-duration: 1.05s;
+}
+
+/* searching: the newest line is out of sight - the Eye sweeps, dimmer. */
+.se-eye[data-state="searching"] {
+  filter: drop-shadow(0 6px 16px rgba(255, 106, 0, 0.42));
+}
+.se-eye[data-state="searching"] .se-halo {
+  animation-duration: 1.9s;
+}
+.se-eye[data-state="searching"] .se-flame {
+  animation-duration: 1.3s;
+}
+
+/* demand: a decision waits for the operator - the Eye burns red and wide. */
+.se-eye[data-state="demand"] {
+  filter: drop-shadow(0 0 30px rgba(255, 60, 0, 0.85));
+}
+.se-eye[data-state="demand"] .se-halo {
+  animation-duration: 0.9s;
+}
+.se-eye[data-state="demand"] .se-flame {
+  animation-duration: 0.75s;
 }
 
 @keyframes se-bob {

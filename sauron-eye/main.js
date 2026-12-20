@@ -1,6 +1,10 @@
-/* Eye of Sauron extension: a lidless fiery eye floating beside the chat that
-   follows the transcript line the chat is reading or writing. Prefix `se-`
-   keeps clear of host classes; the eye is decorative and never takes a click. */
+/* Eye of Sauron extension: a lidless fiery eye that watches a chat session.
+   The session's state becomes the Eye's manners: it half-sleeps and blinks
+   while the chat is quiet, scans the line being read, locks on the writing
+   tip while an answer streams, watches the tower's work while a turn runs,
+   searches when the newest line is out of sight, burns for a pending
+   decision and turns to the composer while a draft is held. Prefix `se-`
+   keeps clear of host classes; the eye is decorative and takes no clicks. */
 
 const EYE_SIZE = 112;
 const EYE_SIZE_NARROW = 56;
@@ -11,14 +15,30 @@ const MAX_GAZE_X = 16;
 const MAX_GAZE_Y = 10;
 const GAZE_HALF_LIFE_MS = 110;
 const BOX_HALF_LIFE_MS = 150;
+const PUPIL_HALF_LIFE_MS = 120;
 const LINE_HOVER_PX = 22;
 const READING_ANCHOR = 0.42;
 const WRITING_ANCHOR_PAD = 26;
+const BOTTOM_SLACK_PX = 48;
+const SEARCH_SWEEP_PERIOD_MS = 220;
+const SEARCH_SWEEP_PX = 15;
+const SCAN_PERIOD_MS = 1500;
 const BLINK_DURATION_MS = 190;
 const BLINK_MIN_GAP_MS = 4200;
 const BLINK_MAX_GAP_MS = 9000;
 const ROW_SCAN_LIMIT = 8;
 const TEXT_NODE_LIMIT = 400;
+
+/** Pupil width per state, in viewBox units: the Eye's slit widens as its
+ *  attention fixes on one thing and narrows to a hairline when it rests. */
+const PUPIL_RX = {
+  idle: 4.4,
+  summoned: 5.4,
+  working: 5.0,
+  writing: 6.2,
+  demand: 9.6,
+  searching: 4.6,
+};
 
 const EYE_MARKUP = `<svg class="se-svg" viewBox="0 0 120 120" aria-hidden="true" focusable="false">
   <defs>
@@ -50,8 +70,8 @@ const EYE_MARKUP = `<svg class="se-svg" viewBox="0 0 120 120" aria-hidden="true"
       <g class="se-gaze">
         <circle cx="60" cy="61" r="30" fill="url(#se-iris-grad)"/>
         <circle cx="60" cy="61" r="30" fill="none" stroke="#ffbe4d" stroke-width="1.2" opacity=".7"/>
-        <ellipse cx="60" cy="61" rx="4.4" ry="23" fill="#180000"/>
-        <ellipse cx="60" cy="61" rx="2" ry="20" fill="#3a0400" opacity=".8"/>
+        <ellipse class="se-pupil" cx="60" cy="61" rx="4.4" ry="23" fill="#180000"/>
+        <ellipse class="se-pupil-core" cx="60" cy="61" rx="2" ry="20" fill="#3a0400" opacity=".8"/>
         <circle cx="48" cy="47" r="4.6" fill="#fff6cf" opacity=".6"/>
       </g>
     </g>
@@ -120,14 +140,14 @@ export function watchedLineIndex(lines, anchorY) {
 }
 
 /** The vertical position inside the transcript that the eye watches: the
- *  writing tip while the chat writes, otherwise the reader's line. */
-export function anchorYFor(viewport, writing) {
+ *  newest line while a turn runs, otherwise the reader's line. */
+export function anchorYFor(viewport, newest) {
   const top = Number(viewport?.top) || 0;
   const height = Math.max(0, Number(viewport?.height) || 0);
   const bottom = Number.isFinite(Number(viewport?.bottom))
     ? Number(viewport.bottom)
     : top + height;
-  if (writing) return Math.max(top, bottom - WRITING_ANCHOR_PAD);
+  if (newest) return Math.max(top, bottom - WRITING_ANCHOR_PAD);
   return top + height * READING_ANCHOR;
 }
 
@@ -218,10 +238,78 @@ export function blinkAmount(elapsedMs, durationMs = BLINK_DURATION_MS) {
   return progress < 0.4 ? progress / 0.4 : (1 - progress) / 0.6;
 }
 
+/** Whether the transcript is scrolled to its newest line. A turn's writing
+ *  tip is only in sight when it is. */
+export function isAtBottom(metrics, slack = BOTTOM_SLACK_PX) {
+  const scrollHeight = Number(metrics?.scrollHeight);
+  const scrollTop = Number(metrics?.scrollTop);
+  const clientHeight = Number(metrics?.clientHeight);
+  if (![scrollHeight, scrollTop, clientHeight].every(Number.isFinite)) {
+    return true;
+  }
+  const gap = Math.max(0, Number(slack) || 0);
+  return scrollHeight - scrollTop - clientHeight <= gap;
+}
+
+/** The manners of the Eye for one moment of the session.
+ *  - `demand`: a permission or question prompt waits for the operator.
+ *  - `searching`: a turn runs, but its newest line is scrolled out of sight.
+ *  - `writing`: an answer streams into view, the writing tip is watched.
+ *  - `working`: a turn runs with preparing, thinking, waiting or tool rows.
+ *  - `summoned`: the chat is quiet and the composer holds a draft.
+ *  - `idle`: nothing to watch but the line being read. */
+export function eyeStateFor(input) {
+  const activity = String(input?.activity ?? "");
+  if (
+    input?.permissionPending === true ||
+    input?.questionPending === true ||
+    activity === "permission" ||
+    activity === "question"
+  ) {
+    return "demand";
+  }
+  if (input?.turnActive === true) {
+    if (input?.atBottom === false) return "searching";
+    return activity === "writing" ? "writing" : "working";
+  }
+  if (String(input?.draft ?? "").trim()) return "summoned";
+  return "idle";
+}
+
+/** Pupil width for a state in viewBox units. */
+export function pupilRadiusFor(state) {
+  return Number.isFinite(PUPIL_RX[state]) ? PUPIL_RX[state] : PUPIL_RX.idle;
+}
+
+/** The lidless Eye closes only when the chat is quiet; any pending thing
+ *  keeps it open. */
+export function blinkAllowed(state) {
+  return state === "idle";
+}
+
+/** Where along the watched line the resting eye reads: a slow sweep from the
+ *  line's left edge to its right and back, as a fraction of its width. */
+export function scanFraction(timeMs, periodMs = SCAN_PERIOD_MS) {
+  const period = Math.max(1, Number(periodMs) || SCAN_PERIOD_MS);
+  return 0.5 + 0.5 * Math.sin((Number(timeMs) || 0) / period);
+}
+
+/** Horizontal pupil offset, in viewBox units, of a searching Eye: it sweeps
+ *  fast from side to side because the line it wants is out of sight. */
+export function searchOffset(timeMs, amplitude = SEARCH_SWEEP_PX) {
+  const period = Math.max(1, SEARCH_SWEEP_PERIOD_MS);
+  return Math.sin((Number(timeMs) || 0) / period) * Number(amplitude);
+}
+
 /* ---------- DOM ---------- */
 
-const SVG_NS = "http://www.w3.org/2000/svg";
 const LID_CENTER = { x: 60, y: 61 };
+const EMPTY_STATUS = {
+  turnActive: false,
+  activity: "",
+  permissionPending: false,
+  questionPending: false,
+};
 
 /** The rects of every visible text node inside one transcript row. */
 function textRects(row, doc) {
@@ -274,13 +362,75 @@ function watchedLine(inner, viewport, anchorY, doc) {
   return null;
 }
 
-function isWriting(coddy) {
+/** The pending permission or question card in view, if the host draws one. */
+function promptCard(doc, viewport) {
+  const cards = doc.querySelectorAll(
+    '[data-testid="permission-prompt-card"], .question-prompt-card',
+  );
+  for (const card of cards) {
+    const rect = card.getBoundingClientRect();
+    if (rect.width < 40 || rect.height < 20) continue;
+    if (rect.bottom < viewport.top || rect.top > viewport.bottom) continue;
+    return {
+      left: rect.left,
+      right: rect.right,
+      top: rect.top,
+      bottom: rect.bottom,
+      center: (rect.top + rect.bottom) / 2,
+    };
+  }
+  return null;
+}
+
+/** A point inside the composer field, where the draft is being held. */
+function composerField(doc) {
+  const panel =
+    doc.querySelector('[data-testid="composer-panel"]') ??
+    doc.querySelector(".composer-card");
+  if (!panel) return null;
+  const rect = panel.getBoundingClientRect();
+  if (rect.width < 60 || rect.height < 20) return null;
+  return { x: rect.left + rect.width * 0.5, y: rect.top + Math.min(48, rect.height * 0.3) };
+}
+
+function readStatus(coddy) {
   try {
     const status = coddy.chat?.status?.();
-    return status?.turnActive === true && status.activity === "writing";
+    if (!status) return { ...EMPTY_STATUS };
+    return {
+      turnActive: status.turnActive === true,
+      activity: typeof status.activity === "string" ? status.activity : "",
+      permissionPending: status.permissionPending === true,
+      questionPending: status.questionPending === true,
+    };
   } catch {
-    return false;
+    return { ...EMPTY_STATUS };
   }
+}
+
+function composerDraft(coddy) {
+  try {
+    return String(coddy.composer?.getText?.() ?? "");
+  } catch {
+    return "";
+  }
+}
+
+function scrollMetrics(scroll, win) {
+  if (scroll && scroll.scrollHeight > scroll.clientHeight + 4) {
+    return {
+      scrollHeight: scroll.scrollHeight,
+      clientHeight: scroll.clientHeight,
+      scrollTop: scroll.scrollTop,
+    };
+  }
+  const doc = scroll?.ownerDocument ?? win.document;
+  const root = doc.scrollingElement ?? doc.documentElement;
+  return {
+    scrollHeight: root.scrollHeight,
+    clientHeight: win.innerHeight,
+    scrollTop: win.scrollY || root.scrollTop || 0,
+  };
 }
 
 function mountEye(element, coddy) {
@@ -289,12 +439,15 @@ function mountEye(element, coddy) {
   const root = doc.createElement("div");
   root.className = "se-eye";
   root.hidden = true;
+  root.dataset.state = "idle";
   root.setAttribute("aria-hidden", "true");
   root.innerHTML = EYE_MARKUP;
   element.append(root);
 
-  const gaze = root.querySelector(".se-gaze");
-  const lids = root.querySelector(".se-lids");
+  const gazeEl = root.querySelector(".se-gaze");
+  const lidsEl = root.querySelector(".se-lids");
+  const pupilEl = root.querySelector(".se-pupil");
+  const pupilCoreEl = root.querySelector(".se-pupil-core");
 
   let stopped = false;
   let frame = 0;
@@ -307,6 +460,8 @@ function mountEye(element, coddy) {
   let box = null;
   let boxTarget = null;
   let pointer = null;
+  let state = "idle";
+  let pupilRx = pupilRadiusFor("idle");
   let nextBlinkAt = 0;
   let blinkStart = 0;
 
@@ -330,19 +485,18 @@ function mountEye(element, coddy) {
       doc.querySelector(".chat-scroll");
     const inner = doc.querySelector(".messages-inner");
     const viewport = scroll?.getBoundingClientRect();
-    if (!scroll || !inner || !viewport) {
+    if (!scroll || !inner || !viewport || viewport.width < 120 || viewport.height < 120) {
       target = null;
       root.hidden = true;
       return;
     }
-    if (viewport.width < 120 || viewport.height < 120) {
-      target = null;
-      root.hidden = true;
-      return;
-    }
-    const writing = isWriting(coddy);
-    // A reader's pointer over the transcript decides the line; otherwise the
-    // writing tip or the reader's line does.
+
+    const status = readStatus(coddy);
+    const nextState = eyeStateFor({
+      ...status,
+      atBottom: isAtBottom(scrollMetrics(scroll, win)),
+      draft: composerDraft(coddy),
+    });
     const pointerLine =
       pointer &&
       pointer.x >= viewport.left &&
@@ -351,13 +505,30 @@ function mountEye(element, coddy) {
       pointer.y <= viewport.bottom
         ? pointer
         : null;
-    const anchorY = pointerLine
+    const watchingNewest =
+      nextState === "writing" ||
+      nextState === "working" ||
+      nextState === "demand" ||
+      nextState === "searching";
+    const pointerReading = nextState === "idle" && pointerLine !== null;
+    const anchorY = pointerReading
       ? pointerLine.y
-      : anchorYFor(viewport, writing);
-    const line = watchedLine(inner, viewport, anchorY, doc);
-    const column = inner.getBoundingClientRect();
+      : nextState === "summoned"
+        ? viewport.bottom
+        : anchorYFor(viewport, watchingNewest);
+
+    const card = nextState === "demand" ? promptCard(doc, viewport) : null;
+    const line = card ? null : watchedLine(inner, viewport, anchorY, doc);
+    const watchedCenter = card ? card.center : line ? line.center : null;
+    const placeCenter =
+      nextState === "summoned"
+        ? viewport.bottom
+        : watchedCenter === null
+          ? null
+          : watchedCenter - LINE_HOVER_PX;
 
     size = viewport.width < NARROW_WIDTH ? EYE_SIZE_NARROW : EYE_SIZE;
+    const column = inner.getBoundingClientRect();
     const place = eyePlacement({
       size,
       gap: MARGIN_PX,
@@ -366,13 +537,14 @@ function mountEye(element, coddy) {
       columnRight: column.right,
       columnTop: viewport.top,
       columnBottom: viewport.bottom,
-      // The eye hovers a little above the line it watches, so its pupil
-      // points down at the text instead of staring level with it.
-      lineCenter: line ? line.center - LINE_HOVER_PX : null,
+      lineCenter: placeCenter,
     });
 
     root.hidden = false;
-    root.classList.toggle("se-eye--burning", writing);
+    if (state !== nextState) {
+      state = nextState;
+      root.dataset.state = nextState;
+    }
     root.style.width = `${size}px`;
     root.style.height = `${size}px`;
     boxTarget = { x: place.x, y: place.y };
@@ -383,17 +555,29 @@ function mountEye(element, coddy) {
     }
 
     const center = { x: place.x + size / 2, y: place.y + size / 2 };
-    const point = pointerLine
-      ? { x: pointerLine.x, y: pointerLine.y }
-      : lineTarget(line);
-    target = point
-      ? gazeOffset(
-          center,
-          pointerLine ? point : { ...point, x: point.x - size * 0.12 },
-          MAX_GAZE_X,
-          MAX_GAZE_Y,
-        )
-      : null;
+    let point = null;
+    if (nextState === "searching") {
+      // The newest line is out of sight: the Eye sweeps from side to side.
+      target = { x: searchOffset(now), y: 3.5 };
+      return;
+    }
+    if (nextState === "demand" && card) {
+      point = { x: card.right, y: card.center };
+    } else if (nextState === "summoned") {
+      point = composerField(doc);
+    } else if (pointerReading) {
+      point = { x: pointerLine.x, y: pointerLine.y };
+    } else if (line) {
+      point = lineTarget(line);
+      if (point && nextState === "idle") {
+        // The resting Eye reads along the line instead of staring at its end.
+        point = {
+          x: line.left + scanFraction(now) * Math.max(0, line.right - line.left),
+          y: point.y,
+        };
+      }
+    }
+    target = point ? gazeOffset(center, point, MAX_GAZE_X, MAX_GAZE_Y) : null;
   }
 
   function tick(now) {
@@ -420,25 +604,38 @@ function mountEye(element, coddy) {
       x: approach(pose.x, goal.x, delta),
       y: approach(pose.y, goal.y, delta),
     };
-    gaze.setAttribute(
+    gazeEl.setAttribute(
       "transform",
       `translate(${pose.x.toFixed(2)} ${pose.y.toFixed(2)})`,
     );
 
-    if (now >= nextBlinkAt) {
-      blinkStart = now;
-      nextBlinkAt =
-        now + BLINK_MIN_GAP_MS + Math.random() * (BLINK_MAX_GAP_MS - BLINK_MIN_GAP_MS);
+    const nextRx = approach(pupilRx, pupilRadiusFor(state), delta, PUPIL_HALF_LIFE_MS);
+    if (Math.abs(nextRx - pupilRx) > 0.02) {
+      pupilRx = nextRx;
+      pupilEl.setAttribute("rx", pupilRx.toFixed(2));
+      pupilCoreEl.setAttribute("rx", (pupilRx * 0.45).toFixed(2));
     }
-    const blink = blinkStart ? blinkAmount(now - blinkStart) : 0;
-    if (blink > 0) {
-      const scaleY = 1 - 0.93 * blink;
-      lids.setAttribute(
-        "transform",
-        `translate(${LID_CENTER.x} ${LID_CENTER.y}) scale(1 ${scaleY.toFixed(3)}) translate(-${LID_CENTER.x} -${LID_CENTER.y})`,
-      );
+
+    if (blinkAllowed(state)) {
+      if (now >= nextBlinkAt) {
+        blinkStart = now;
+        nextBlinkAt =
+          now + BLINK_MIN_GAP_MS + Math.random() * (BLINK_MAX_GAP_MS - BLINK_MIN_GAP_MS);
+      }
+      const blink = blinkStart ? blinkAmount(now - blinkStart) : 0;
+      if (blink > 0) {
+        const scaleY = 1 - 0.93 * blink;
+        lidsEl.setAttribute(
+          "transform",
+          `translate(${LID_CENTER.x} ${LID_CENTER.y}) scale(1 ${scaleY.toFixed(3)}) translate(-${LID_CENTER.x} -${LID_CENTER.y})`,
+        );
+      } else {
+        lidsEl.removeAttribute("transform");
+      }
     } else {
-      lids.removeAttribute("transform");
+      blinkStart = 0;
+      nextBlinkAt = Math.max(nextBlinkAt, now + BLINK_MIN_GAP_MS);
+      lidsEl.removeAttribute("transform");
     }
   }
 
@@ -464,6 +661,7 @@ function mountEye(element, coddy) {
     }
   };
   subscribe((listener) => coddy.chat.onStatusChange(listener), markDirty);
+  subscribe((listener) => coddy.composer.onDraftChange(listener), markDirty);
   subscribe((type, listener) => coddy.events.on(type, listener), "tabChanged", markDirty);
   subscribe((type, listener) => coddy.events.on(type, listener), "turnEnded", markDirty);
   subscribe(
