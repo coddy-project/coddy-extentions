@@ -1,0 +1,26 @@
+/* Coddy Cat overlay for Coddy: one decorative fixed box over the chat.
+   Position, sprite pixels and visibility are driven from main.js; this file
+   only keeps the look and keeps the overlay out of hit testing. */
+
+.pc-cat {
+  position: fixed;
+  z-index: 1251;
+  /* The host rule `.extension-overlay > *` turns pointer events back on for
+     an overlay's child; the cat is decorative and must never take a click. */
+  pointer-events: none !important;
+  user-select: none;
+  filter: drop-shadow(0 2px 0 rgba(17, 10, 24, 0.22));
+  will-change: left, top;
+}
+
+.pc-cat[hidden] {
+  display: none;
+}
+
+.pc-cat-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
+}

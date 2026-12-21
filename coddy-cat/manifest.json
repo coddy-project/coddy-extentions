@@ -1,0 +1,10 @@
+{
+  "api": 1,
+  "id": "coddy-cat",
+  "name": "Coddy Cat",
+  "version": "1.0.0",
+  "description": "A tiny pixel cat that paces in the gap above the live status line, sits, grooms, stretches and dozes while a turn is active.",
+  "permissions": ["ui.page"],
+  "required_features": ["ui.pages"],
+  "ui": { "entry": "main.js", "styles": ["style.css"] }
+}
