@@ -60,6 +60,20 @@
   font-weight: 500;
   gap: 7px;
 }
+.nt-notes :is(.nt-bar, .nt-welcome, form, .nt-line) button {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  flex: none;
+}
+.nt-notes .nt-welcome button {
+  width: 46px;
+  height: 46px;
+}
+.nt-notes .nt-welcome svg {
+  width: 23px;
+  height: 23px;
+}
 .nt-notes button:disabled {
   cursor: default;
   color: var(--muted);
@@ -92,12 +106,6 @@
   max-width: 390px;
   text-align: center;
 }
-.nt-welcome svg {
-  width: 40px;
-  height: 40px;
-  color: var(--accent);
-  margin-bottom: 12px;
-}
 .nt-welcome strong {
   display: block;
   font-size: 20px;
@@ -118,7 +126,7 @@
   flex-wrap: wrap;
 }
 .nt-new input {
-  flex: 1 1 180px;
+  flex: 1 1 120px;
 }
 .nt-add input {
   flex: 1;
@@ -175,7 +183,6 @@
 }
 .nt-line button[data-act="save"] {
   border-color: var(--nt-edge);
-  padding-inline: 10px;
 }
 .nt-line button[data-act="save"]:enabled {
   color: var(--text);
@@ -305,14 +312,6 @@
   .nt-bar .nt-toggle {
     display: inline-flex;
   }
-  .nt-bar button:last-child {
-    margin: 0;
-  }
-  .nt-bar button {
-    flex: 1 0 auto;
-    padding: 7px;
-    font-size: 13px;
-  }
   .nt-notes.nt-files .nt-desk :is(.nt-editor, .nt-tasks),
   .nt-notes:not(.nt-files) .nt-browser,
   .nt-empty {
@@ -324,7 +323,47 @@
   .nt-line {
     gap: 3px;
   }
-  .nt-line button[data-act="save"] svg {
-    display: none;
-  }
+}
+
+/* Keep the host close action and its accessible name. Scope the glyph to this panel. */
+.extension-panel-box:has(> .extension-panel-body > .nt-notes)
+  > header
+  > button {
+  position: relative;
+  width: 34px;
+  min-width: 34px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0;
+  border: 1px solid var(--coddy-glass-panel-border);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text);
+  font-size: 0;
+}
+.extension-panel-box:has(> .extension-panel-body > .nt-notes)
+  > header
+  > button:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+}
+.extension-panel-box:has(> .extension-panel-body > .nt-notes)
+  > header
+  > button::before,
+.extension-panel-box:has(> .extension-panel-body > .nt-notes)
+  > header
+  > button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 14px;
+  height: 1.6px;
+  border-radius: 2px;
+  background: currentColor;
+  transform: rotate(45deg);
+}
+.extension-panel-box:has(> .extension-panel-body > .nt-notes)
+  > header
+  > button::after {
+  transform: rotate(-45deg);
 }

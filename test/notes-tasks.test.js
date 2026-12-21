@@ -53,7 +53,9 @@ const root = document.createElement("div");
 const find = (selector) => root.querySelector(selector);
 const click = (text) =>
   [...root.querySelectorAll("button")]
-    .find((b) => b.textContent.trim() === text)
+    .find(
+      (b) => (b.getAttribute("aria-label") || b.textContent.trim()) === text,
+    )
     .click();
 function input(selector, value) {
   const field = find(selector);
@@ -167,7 +169,7 @@ test("adds .md, refuses duplicate names and updates labels without losing edits"
   await vi.waitFor(() => expect(find("textarea").value).toBe("# Test\n\n"));
   input("textarea", "# Edited");
   changeLanguage("ru");
-  expect(find("[data-act=new]").textContent).toBe("Новая заметка");
+  expect(find("[data-act=new]").title).toBe("Новая заметка");
   expect(find("textarea").value).toBe("# Edited");
   click("Новая заметка");
   input("[name=filename]", "Test.md");
@@ -193,4 +195,16 @@ test("checks a task without changing the BOM, CRLF or text around it", async () 
   await vi.waitFor(async () =>
     expect(await readFile(file, "utf8")).toBe(original.replace("[ ]", "[x]")),
   );
+});
+
+test("controls use icons with localized accessible names and tooltips", async () => {
+  await open();
+  for (const button of root.querySelectorAll("button:not(.nt-list button)")) {
+    expect(button.querySelector("svg[aria-hidden=true]")).toBeTruthy();
+    expect(button.textContent.trim()).toBe("");
+    expect(button.getAttribute("aria-label")).toBeTruthy();
+    expect(button.title).toContain(button.getAttribute("aria-label"));
+  }
+  changeLanguage("ru");
+  expect(find("[data-act=today]").title).toBe("План на сегодня");
 });

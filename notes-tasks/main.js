@@ -71,6 +71,11 @@ async function write(handle, previous, text, t) {
 }
 
 const icons = {
+  note: "M5 3h9l5 5v13H5ZM14 3v6h5M9 14h6m-3-3v6",
+  save: "M4 3h13l4 4v14H3V3ZM8 3v6h8V3M7 21v-8h10v8",
+  close: "M6 6l12 12M6 18L18 6",
+  sidebar: "M3 4h18v16H3ZM10 4v16",
+  open: "M3 18V5h7l2 3h8v3M3 19l3-8h16l-3 8Z",
   folder: "M3 19V5h7l2 3h9v11Z",
   file: "M5 3h9l5 5v13H5ZM14 3v6h5M9 13h6m-6 4h4",
   calendar: "M3 6h18v15H3ZM7 3v5m10-5v5M3 11h18M8 16h2",
@@ -85,31 +90,32 @@ function icon(key) {
 
 // Only extension-owned strings enter this template. File data always uses textContent or value.
 function layout(t) {
+  const control = (key, label, attrs, shortcut = "") =>
+    `<button ${attrs} aria-label="${label}" title="${label}${shortcut}">${icon(key)}</button>`;
   return `
     <div class="nt-welcome">
-      ${icon("folder")}
       <strong>${t("Open a local folder", "Откройте папку на устройстве")}</strong>
       <p>${t("Edit .md and .txt files directly on this device. Notes stay in the folder you choose.", "Редактируйте файлы .md и .txt прямо на устройстве. Заметки останутся в выбранной папке.")}</p>
-      <button class="nt-primary" data-act="choose">${t("Choose folder", "Выбрать папку")}</button>
+      ${control("open", t("Choose folder", "Выбрать папку"), 'class="nt-primary" data-act="choose"')}
     </div>
     <div class="nt-bar" hidden>
-      <button data-act="files" class="nt-toggle">${icon("folder")}${t("Files", "Файлы")}</button>
-      <button data-act="new" class="nt-primary">${icon("plus")}${t("New note", "Новая заметка")}</button>
-      <button data-act="today" title="${t("Open today's plan", "План на сегодня")}">${icon("calendar")}${t("Today", "План на сегодня")}</button>
-      <button data-act="choose">${icon("folder")}${t("Change folder", "Сменить папку")}</button>
+      ${control("sidebar", t("Files", "Файлы"), 'data-act="files" class="nt-toggle"')}
+      ${control("note", t("New note", "Новая заметка"), 'data-act="new" class="nt-primary"')}
+      ${control("calendar", t("Today", "План на сегодня"), 'data-act="today"')}
+      ${control("open", t("Change folder", "Сменить папку"), 'data-act="choose"')}
     </div>
     <form class="nt-new" hidden>
       <input name="filename" aria-label="${t("File name", "Имя файла")}" placeholder="${t("Note name", "Название заметки")}.md" required>
-      <button class="nt-primary">${t("Create", "Создать")}</button>
-      <button type="button" data-act="cancel">${t("Cancel", "Отмена")}</button>
+      ${control("check", t("Create", "Создать"), 'type="submit" class="nt-primary"')}
+      ${control("close", t("Cancel", "Отмена"), 'type="button" data-act="cancel"')}
     </form>
     <div role="alert"></div>
     <div class="nt-desk" hidden>
       <section class="nt-browser">
         <div class="nt-line">
-          <button data-act="up" hidden title="${t("Parent folder", "На уровень выше")}">${icon("up")}</button>
+          ${control("up", t("Parent folder", "На уровень выше"), 'data-act="up" hidden')}
           <strong class="nt-path"></strong>
-          <button data-act="refresh" title="${t("Refresh file list", "Обновить список файлов")}">${icon("refresh")}</button>
+          ${control("refresh", t("Refresh file list", "Обновить список файлов"), 'data-act="refresh"')}
         </div>
         <input type="search" placeholder="${t("Find a file", "Поиск по имени")}" aria-label="${t("Find a file", "Поиск по имени")}">
         <div class="nt-list"></div>
@@ -118,8 +124,8 @@ function layout(t) {
       <section class="nt-editor" hidden>
         <div class="nt-line">
           <strong class="nt-name"></strong>
-          <button data-act="reload" title="${t("Reload file", "Загрузить с диска")}">${icon("refresh")}</button>
-          <button data-act="save" title="Ctrl / Cmd + S">${icon("check")}${t("Save", "Сохранить")}</button>
+          ${control("refresh", t("Reload file", "Загрузить с диска"), 'data-act="reload"')}
+          ${control("save", t("Save", "Сохранить"), 'data-act="save"', " (Ctrl / Cmd + S)")}
         </div>
         <textarea aria-label="${t("Note", "Заметка")}" placeholder="${t("Write a note…", "Введите текст…")}"></textarea>
         <div class="nt-state" role="status"></div>
@@ -129,7 +135,7 @@ function layout(t) {
         <progress aria-label="${t("Completed", "Выполнено")}"></progress>
         <form class="nt-add">
           <input name="task" aria-label="${t("New task", "Новая задача")}" placeholder="${t("New task", "Новая задача")}" required>
-          <button>${t("Add", "Добавить")}</button>
+          ${control("plus", t("Add", "Добавить"), 'type="submit"')}
         </form>
         <div class="nt-items"></div>
       </section>
