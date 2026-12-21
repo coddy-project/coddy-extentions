@@ -20,7 +20,7 @@ The [manifest schema](manifest.schema.json) documents compatibility declarations
 | Example                                                | What to copy                                                                                                                                                                                                                                       |
 | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [dashboard-summary](dashboard-summary/README.md) | Dashboard toolbar anchor, a manually refreshed attention count and a field in Dashboard settings. |
-| [notes-tasks](notes-tasks/README.md) | Edit local Markdown and text files, open today's plan and check off tasks in a panel that follows the Coddy theme. |
+| [notes-tasks](notes-tasks/README.md) | Edit and preview local Markdown, work with text files, open today's plan and check off tasks in a panel that follows the Coddy theme. |
 | [first-extension](first-extension/main.js)             | Minimal manifest, page, DOM event and cleanup.                                                                                                                                                                                                     |
 | [hello](hello/main.js)                                 | Separate HTML/CSS assets, a counter and the theme colours.                                                                                                                                                                                         |
 | [local-api](local-api/main.js)                         | `coddy.net.fetch` for GET/POST, binary-capable transport and cancellation. `localhost` means the Coddy server.                                                                                                                                     |
@@ -42,7 +42,7 @@ The [manifest schema](manifest.schema.json) documents compatibility declarations
 
 ## Build an example
 
-A JavaScript or manifest-only example needs no compilation: put the files listed below at the ZIP root. For example, from `first-extension`:
+Most JavaScript or manifest-only examples need no compilation: put the files listed below at the ZIP root. For example, from `first-extension`:
 
 ```bash
 mkdir -p ../build/extensions
@@ -52,7 +52,7 @@ python -m zipfile -c ../build/extensions/first-extension.zip manifest.json main.
 | Example | Files to put at the ZIP root |
 | --- | --- |
 | `dashboard-summary` | `manifest.json`, `main.js` |
-| `notes-tasks` | `manifest.json`, `main.js`, `style.css` |
+| `notes-tasks` | Run `npm ci --ignore-scripts` and `npm run build:notes` at the repository root to bundle the Markdown preview into `build/extensions/notes-tasks.zip`. |
 | `first-extension` | `manifest.json`, `main.js` |
 | `hello` | `manifest.json`, `main.js`, `panel.html`, `style.css` |
 | `local-api` | `manifest.json`, `main.js` |

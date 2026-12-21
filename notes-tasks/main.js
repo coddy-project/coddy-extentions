@@ -1,3 +1,5 @@
+import { renderPreview } from "./preview.js";
+
 const supported = /\.(md|txt)$/i;
 const limit = 2 * 1024 * 1024;
 
@@ -71,6 +73,10 @@ async function write(handle, previous, text, t) {
 }
 
 const icons = {
+  expand: "M6 9l6 6 6-6",
+  book: "M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-2-10 1v15",
+  pencil: "M4 16 17 3l4 4L8 20l-5 1ZM14 6l4 4",
+  search: "M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0ZM15 15l6 6",
   note: "M5 3h9l5 5v13H5ZM14 3v6h5M9 14h6m-3-3v6",
   save: "M4 3h13l4 4v14H3V3ZM8 3v6h8V3M7 21v-8h10v8",
   close: "M6 6l12 12M6 18L18 6",
@@ -98,41 +104,42 @@ function layout(t) {
       <p>${t("Edit .md and .txt files directly on this device. Notes stay in the folder you choose.", "Редактируйте файлы .md и .txt прямо на устройстве. Заметки останутся в выбранной папке.")}</p>
       ${control("open", t("Choose folder", "Выбрать папку"), 'class="nt-primary" data-act="choose"')}
     </div>
-    <div class="nt-bar" hidden>
-      ${control("sidebar", t("Files", "Файлы"), 'data-act="files" class="nt-toggle"')}
-      ${control("note", t("New note", "Новая заметка"), 'data-act="new" class="nt-primary"')}
-      ${control("calendar", t("Today", "План на сегодня"), 'data-act="today"')}
-      ${control("open", t("Change folder", "Сменить папку"), 'data-act="choose"')}
-    </div>
-    <form class="nt-new" hidden>
-      <input name="filename" aria-label="${t("File name", "Имя файла")}" placeholder="${t("Note name", "Название заметки")}.md" required>
-      ${control("check", t("Create", "Создать"), 'type="submit" class="nt-primary"')}
-      ${control("close", t("Cancel", "Отмена"), 'type="button" data-act="cancel"')}
-    </form>
     <div role="alert"></div>
     <div class="nt-desk" hidden>
       <section class="nt-browser">
         <div class="nt-line">
+          ${control("open", t("Change folder", "Сменить папку"), 'data-act="choose" class="nt-location"')}
+          ${control("note", t("New note", "Новая заметка"), 'data-act="new"')}
+          ${control("calendar", t("Today", "План на сегодня"), 'data-act="today"')}
+        </div>
+        <div class="nt-search">
           ${control("up", t("Parent folder", "На уровень выше"), 'data-act="up" hidden')}
-          <strong class="nt-path"></strong>
+          ${icon("search")}
+          <input type="search" placeholder="${t("Find a file", "Поиск по имени")}" aria-label="${t("Find a file", "Поиск по имени")}">
           ${control("refresh", t("Refresh file list", "Обновить список файлов"), 'data-act="refresh"')}
         </div>
-        <input type="search" placeholder="${t("Find a file", "Поиск по имени")}" aria-label="${t("Find a file", "Поиск по имени")}">
+        <form class="nt-new" hidden>
+          <input name="filename" aria-label="${t("File name", "Имя файла")}" placeholder="${t("Note name", "Название заметки")}.md" required>
+          ${control("check", t("Create", "Создать"), 'type="submit"')}
+          ${control("close", t("Cancel", "Отмена"), 'type="button" data-act="cancel"')}
+        </form>
         <div class="nt-list"></div>
       </section>
       <div class="nt-empty">${t("Open a file, create a note or start a daily plan.", "Откройте файл, создайте заметку или начните план на сегодня.")}</div>
       <section class="nt-editor" hidden>
         <div class="nt-line">
+          ${control("sidebar", t("Files", "Файлы"), 'data-act="files" class="nt-toggle"')}
           <strong class="nt-name"></strong>
+          ${control("book", t("Reading view", "Режим чтения"), 'data-act="view"', " (Ctrl / Cmd + E)")}
           ${control("refresh", t("Reload file", "Загрузить с диска"), 'data-act="reload"')}
           ${control("save", t("Save", "Сохранить"), 'data-act="save"', " (Ctrl / Cmd + S)")}
         </div>
         <textarea aria-label="${t("Note", "Заметка")}" placeholder="${t("Write a note…", "Введите текст…")}"></textarea>
+        <article class="nt-preview" tabindex="0" hidden></article>
         <div class="nt-state" role="status"></div>
       </section>
       <section class="nt-tasks" hidden>
-        <div class="nt-line"><strong>${t("Tasks", "Задачи")}</strong><span class="nt-count"></span></div>
-        <progress aria-label="${t("Completed", "Выполнено")}"></progress>
+        <div class="nt-line"><strong>${t("Tasks", "Задачи")}</strong><span class="nt-count"></span><progress aria-label="${t("Completed", "Выполнено")}"></progress>${control("expand", t("Toggle tasks", "Свернуть или развернуть задачи"), 'data-act="tasks" aria-expanded="true"')}</div>
         <form class="nt-add">
           <input name="task" aria-label="${t("New task", "Новая задача")}" placeholder="${t("New task", "Новая задача")}" required>
           ${control("plus", t("Add", "Добавить"), 'type="submit"')}
@@ -170,6 +177,10 @@ function notebook(t) {
     search = $("[type=search]"),
     filename = $("[name=filename]");
   const alert = $("[role=alert]");
+  const path = document.createElement("span");
+  path.className = "nt-path";
+  $(".nt-location").append(path);
+  const preview = $(".nt-preview");
   let folders = [],
     entries = [],
     current,
@@ -207,6 +218,47 @@ function notebook(t) {
       if (box.contains(focus)) focus.focus({ preventScroll: true });
     }
   }
+  function viewLabel() {
+    const label = editor.hidden
+      ? t("Edit", "Редактировать")
+      : t("Reading view", "Режим чтения");
+    act("view").innerHTML = icon(editor.hidden ? "pencil" : "book");
+    act("view").setAttribute("aria-label", label);
+    act("view").title = label + " (Ctrl / Cmd + E)";
+  }
+  function paintPreview() {
+    try {
+      renderPreview(preview, editor.value);
+    } catch (error) {
+      preview.textContent =
+        t("Could not render Markdown. ", "Не удалось показать Markdown. ") +
+        error.message;
+    }
+  }
+  function expandTasks(expanded) {
+    act("tasks").setAttribute("aria-expanded", String(expanded));
+  }
+  act("tasks").onclick = () =>
+    expandTasks(act("tasks").getAttribute("aria-expanded") !== "true");
+  function toggleView() {
+    if (!current || act("view").hidden) return;
+    const reading = !editor.hidden;
+    if (reading) paintPreview();
+    editor.hidden = reading;
+    preview.hidden = !reading;
+    expandTasks(!reading);
+    viewLabel();
+    (reading ? preview : editor).focus({ preventScroll: true });
+  }
+  act("view").onclick = toggleView;
+  function resetView() {
+    editor.hidden = false;
+    preview.hidden = true;
+    preview.replaceChildren();
+    expandTasks(true);
+    act("view").hidden = !current || !/\.md$/i.test(current.handle.name);
+    viewLabel();
+  }
   function showTasks() {
     const rows = tasks(editor.value);
     const done = rows.filter((row) => row.done).length;
@@ -243,6 +295,7 @@ function notebook(t) {
   }
   function changed() {
     current.draft = editor.value;
+    if (editor.hidden) paintPreview();
     showTasks();
     status();
   }
@@ -268,7 +321,19 @@ function notebook(t) {
   }
   act("save").onclick = () => run(save);
   box.onkeydown = (event) => {
-    if ((event.ctrlKey || event.metaKey) && event.code === "KeyS") {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey)
+      return;
+    if (
+      event.code === "KeyE" &&
+      current &&
+      !act("view").hidden &&
+      !event.target.matches("input:not([type=checkbox])")
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) toggleView();
+    }
+    if (event.code === "KeyS") {
       event.preventDefault();
       event.stopPropagation();
       run(save);
@@ -291,6 +356,11 @@ function notebook(t) {
         button.setAttribute("aria-current", "true");
       button.onclick = () =>
         run(async () => {
+          if (current?.handle.name === entry.name && !dir) {
+            box.classList.remove("nt-files");
+            $(".nt-new").hidden = true;
+            return;
+          }
           await save();
           if (dir)
             await browse([
@@ -320,14 +390,14 @@ function notebook(t) {
       (a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name),
     );
     folders = stack;
-    $(".nt-path").textContent = $(".nt-path").title = folders
-      .map((d) => d.name)
-      .join(" / ");
+    path.textContent = folder().name;
+    path.title = folders.map((d) => d.name).join(" / ");
     act("up").hidden = stack.length === 1;
     $(".nt-welcome").hidden = true;
-    $(".nt-bar").hidden = $(".nt-desk").hidden = false;
+    $(".nt-desk").hidden = false;
     if (!refresh) {
       current = null;
+      resetView();
       editor.value = "";
       $(".nt-name").textContent = $(".nt-name").title = "";
       $(".nt-items").replaceChildren();
@@ -362,6 +432,7 @@ function notebook(t) {
     for (const paint of labels) paint();
     if (folder()) showFiles();
     if (current) {
+      viewLabel();
       showTasks();
       status();
     }
@@ -403,6 +474,7 @@ function notebook(t) {
       initial: editor.value,
       draft: editor.value,
     };
+    resetView();
     $(".nt-name").textContent = $(".nt-name").title = handle.name;
     $(".nt-empty").hidden = $(".nt-new").hidden = true;
     $(".nt-editor").hidden = $(".nt-tasks").hidden = false;
