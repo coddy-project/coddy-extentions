@@ -1,0 +1,525 @@
+.nt-notes {
+  --nt-edge: var(--coddy-glass-panel-border);
+  --nt-wash: color-mix(in srgb, var(--text) 6%, transparent);
+  --nt-focus: color-mix(in srgb, var(--accent) 16%, transparent);
+  --nt-pad: var(--coddy-panel-head-inline, 14px);
+  height: 100%;
+  min-height: 320px;
+  color: var(--text);
+  background: var(--bg);
+  font-size: 14px;
+  line-height: 1.5;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  container-type: inline-size;
+}
+.nt-notes * {
+  box-sizing: border-box;
+  min-width: 0;
+}
+.nt-notes [hidden],
+.nt-notes [role="alert"]:empty {
+  display: none;
+}
+.nt-notes [role="alert"] {
+  color: var(--coddy-danger);
+  overflow-wrap: anywhere;
+}
+.nt-notes svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.nt-notes :is(button, input, textarea) {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--nt-edge);
+  border-radius: 9px;
+  padding: 7px 10px;
+  accent-color: var(--accent);
+}
+.nt-notes input:not([type="checkbox"]) {
+  background: var(--bg);
+  width: 100%;
+}
+.nt-notes ::placeholder {
+  color: var(--muted);
+}
+.nt-notes button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-weight: 500;
+  gap: 7px;
+}
+.nt-notes :is(.nt-welcome, form, .nt-line, .nt-search) button {
+  width: 32px;
+  height: 32px;
+  border-color: transparent;
+  padding: 0;
+  flex: none;
+}
+.nt-notes .nt-welcome button {
+  width: 46px;
+  height: 46px;
+}
+.nt-notes .nt-welcome svg {
+  width: 23px;
+  height: 23px;
+}
+.nt-notes button:disabled {
+  cursor: default;
+  color: var(--muted);
+}
+.nt-notes :is(button, input, textarea):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+@media (hover: hover) {
+  .nt-notes button:enabled:hover,
+  .nt-items label:hover {
+    background-color: var(--nt-wash);
+  }
+  .nt-notes .nt-primary:enabled:hover {
+    background-color: color-mix(in srgb, var(--accent) 88%, var(--text));
+  }
+}
+.nt-notes .nt-primary {
+  background: var(--accent);
+  color: var(--coddy-on-accent-fg, var(--bg));
+  border-color: transparent;
+  font-weight: 600;
+}
+.nt-notes .nt-primary:focus-visible {
+  outline-color: currentColor;
+}
+.nt-welcome {
+  margin: auto;
+  padding: 20px;
+  max-width: 390px;
+  text-align: center;
+}
+.nt-welcome strong {
+  display: block;
+  font-size: 20px;
+}
+.nt-welcome p {
+  margin: 8px 0 20px;
+  color: var(--muted);
+}
+.nt-line,
+.nt-search,
+.nt-notes form {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.nt-notes .nt-search,
+.nt-notes form {
+  background: var(--bg);
+  border: 1px solid var(--nt-edge);
+  border-radius: 10px;
+  padding: 2px;
+  flex: none;
+}
+.nt-notes .nt-new {
+  margin-top: 8px;
+}
+.nt-notes :is(.nt-search, form) input:not([type="checkbox"]) {
+  flex: 1;
+  background: transparent;
+  border: 0;
+  outline: 0;
+  padding: 4px 6px;
+  font-size: 13px;
+}
+.nt-notes :is(.nt-search, form):focus-within {
+  border-color: var(--accent);
+}
+.nt-search > svg {
+  color: var(--muted);
+  margin-left: 8px;
+  width: 15px;
+}
+.nt-search [data-act="up"]:not([hidden]) + svg {
+  display: none;
+}
+.nt-notes .nt-line .nt-location {
+  flex: 1;
+  justify-content: flex-start;
+  padding: 0 4px;
+  font-weight: 600;
+  color: var(--text);
+}
+.nt-notes .nt-line .nt-toggle,
+.nt-notes .nt-line [data-act="tasks"] {
+  display: none;
+}
+.nt-notes :is(.nt-line, .nt-search, form) button {
+  color: var(--muted);
+}
+.nt-notes
+  :is(.nt-line, .nt-search, form)
+  button:enabled:is(:hover, :focus-visible) {
+  color: var(--text);
+}
+.nt-notes .nt-line button:disabled {
+  opacity: 0.5;
+}
+.nt-notes
+  :is(.nt-line button[data-act="save"]:enabled, form button[type="submit"]) {
+  color: var(--text);
+  background: var(--nt-focus);
+}
+.nt-desk {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(218px, 22%) minmax(0, 1fr) minmax(240px, 24%);
+  grid-template-rows: minmax(0, 1fr);
+  border: 1px solid var(--nt-edge);
+  border-radius: var(--radius, 14px);
+  overflow: hidden;
+}
+.nt-desk section {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0 var(--nt-pad) var(--nt-pad);
+}
+.nt-browser,
+.nt-tasks {
+  background: var(--coddy-glass-panel-bg);
+}
+.nt-browser {
+  border-right: 1px solid var(--nt-edge);
+}
+.nt-tasks {
+  border-left: 1px solid var(--nt-edge);
+}
+.nt-line {
+  min-height: var(--coddy-panel-head-height, 58px);
+}
+.nt-line strong,
+.nt-path,
+.nt-list button span {
+  flex: 1;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.nt-editor .nt-line {
+  border-bottom: 1px solid var(--nt-edge);
+}
+.nt-tasks .nt-count {
+  margin-inline: 8px;
+}
+.nt-tasks progress {
+  max-width: 35%;
+}
+.nt-list,
+.nt-items {
+  margin-top: 12px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: 13px;
+}
+.nt-list button,
+.nt-items label {
+  display: flex;
+  gap: 9px;
+  width: 100%;
+  padding: 9px 8px;
+  color: var(--text);
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.nt-list svg {
+  color: var(--muted);
+}
+.nt-list button[aria-current] {
+  background: var(--nt-focus);
+  font-weight: 600;
+}
+.nt-list button[aria-current] svg {
+  color: var(--accent);
+}
+.nt-empty {
+  grid-column: 2 / -1;
+  margin: auto;
+  color: var(--muted);
+  padding: 24px;
+  text-align: center;
+}
+.nt-editor .nt-name {
+  font-size: 14px;
+}
+.nt-editor textarea {
+  width: 100%;
+  min-height: 0;
+  flex: 1;
+  resize: none;
+  font-family: var(--coddy-md-inline-code-font, monospace);
+  line-height: 1.75;
+  padding: 12px;
+  tab-size: 4;
+  border-color: transparent;
+
+  border-radius: 0;
+}
+.nt-editor textarea:focus-visible {
+  outline: none;
+  box-shadow: inset 0 1px var(--accent);
+}
+.nt-state,
+.nt-count {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.nt-state {
+  padding-top: 10px;
+  border-top: 1px solid var(--nt-edge);
+}
+.nt-tasks progress {
+  width: 100%;
+  height: 5px;
+  border: 0;
+  accent-color: var(--accent);
+  margin: 0;
+}
+.nt-tasks progress::-webkit-progress-bar {
+  background: var(--nt-wash);
+  border-radius: 6px;
+}
+.nt-tasks progress::-webkit-progress-value {
+  background: var(--accent);
+  border-radius: 6px;
+}
+.nt-items label {
+  align-items: flex-start;
+  font-size: 14px;
+}
+.nt-items label:has(:checked) {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.nt-items input {
+  margin: 3px 0 0;
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+  flex: none;
+}
+.nt-preview {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 22px clamp(10px, 2cqi, 32px);
+  font-size: 15px;
+  line-height: 1.7;
+}
+.nt-preview:focus-visible {
+  outline: none;
+  box-shadow: inset 0 1px var(--accent);
+}
+.nt-preview :is(h1, h2, h3, h4, h5, h6) {
+  line-height: 1.3;
+  margin: 1.35em 0 0.55em;
+  font-weight: 650;
+}
+.nt-preview h1 {
+  font-size: 1.8em;
+  letter-spacing: -0.03em;
+}
+.nt-preview h2 {
+  font-size: 1.3em;
+}
+.nt-preview h3 {
+  font-size: 1.15em;
+}
+.nt-preview > :first-child {
+  margin-top: 0;
+}
+.nt-preview :is(p, ul, ol, pre, blockquote, table) {
+  margin: 0 0 1em;
+}
+.nt-preview :is(ul, ol) {
+  padding-left: 1.4em;
+}
+.nt-preview li {
+  margin: 0.25em 0;
+}
+.nt-preview .nt-task {
+  list-style: none;
+  margin-left: -1.4em;
+}
+.nt-preview .nt-task input {
+  margin: 0 0.45em 0 0;
+  vertical-align: middle;
+}
+.nt-preview .nt-task:has(> input:checked) {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.nt-preview a {
+  color: var(--coddy-link, var(--accent));
+}
+.nt-preview blockquote {
+  border-left: 3px solid var(--accent);
+  padding-left: 1em;
+  color: var(--muted);
+}
+.nt-preview hr {
+  border: none;
+  border-top: 1px solid var(--nt-edge);
+}
+.nt-preview code {
+  font: 0.91em var(--coddy-md-inline-code-font, monospace);
+  background: var(--nt-wash);
+  padding: 0.14em 0.32em;
+  border-radius: 4px;
+}
+.nt-preview pre {
+  overflow: auto;
+  padding: 14px;
+  border-radius: 9px;
+  background: var(--nt-wash);
+}
+.nt-preview pre code {
+  padding: 0;
+  background: transparent;
+}
+.nt-preview table {
+  border-collapse: collapse;
+  display: block;
+  overflow: auto;
+}
+.nt-preview th,
+.nt-preview td {
+  padding: 6px 12px;
+  border: 1px solid var(--nt-edge);
+}
+.nt-preview th {
+  background: var(--nt-wash);
+}
+@container (max-width: 840px) {
+  .nt-notes .nt-line [data-act="tasks"] {
+    display: inline-flex;
+  }
+  .nt-line [aria-expanded="false"] svg {
+    transform: rotate(180deg);
+  }
+  .nt-desk:has([data-act="tasks"][aria-expanded="false"]) {
+    grid-template-rows: minmax(0, 1fr) 47px;
+  }
+  .nt-tasks:has([aria-expanded="false"]) > :not(.nt-line) {
+    display: none;
+  }
+  .nt-desk .nt-tasks:has([aria-expanded="false"]) {
+    padding-bottom: 0;
+  }
+  .nt-desk {
+    grid-template-columns: minmax(215px, 31%) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(155px, 36%);
+    overflow: auto;
+  }
+  .nt-browser,
+  .nt-empty {
+    grid-row: 1 / -1;
+  }
+  .nt-tasks {
+    border: none;
+    border-top: 1px solid var(--nt-edge);
+  }
+  .nt-line {
+    min-height: 46px;
+  }
+}
+@container (max-width: 570px) {
+  .nt-desk {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .nt-notes .nt-line .nt-toggle {
+    display: inline-flex;
+  }
+  .nt-notes.nt-files .nt-desk :is(.nt-editor, .nt-tasks),
+  .nt-notes:not(.nt-files) .nt-browser,
+  .nt-empty {
+    display: none;
+  }
+  .nt-browser {
+    border: none;
+  }
+  .nt-desk section {
+    padding-inline: 9px;
+  }
+  .nt-editor .nt-line {
+    gap: 0;
+  }
+  .nt-editor .nt-name {
+    margin-left: 4px;
+    font-size: 13px;
+  }
+  .nt-editor textarea {
+    padding-inline: 4px;
+  }
+  .nt-notes .nt-editor {
+    padding-top: 0;
+  }
+}
+
+/* Keep the host close action and its accessible name. Scope the glyph to this panel. */
+.extension-panel-box:has(> .extension-panel-body > .nt-notes)
+  > header
+  > button {
+  position: relative;
+  width: 34px;
+  min-width: 34px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0;
+  border: 1px solid var(--coddy-glass-panel-border);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text);
+  font-size: 0;
+}
+.extension-panel-box:has(> .extension-panel-body > .nt-notes)
+  > header
+  > button:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+}
+.extension-panel-box:has(> .extension-panel-body > .nt-notes)
+  > header
+  > button::before,
+.extension-panel-box:has(> .extension-panel-body > .nt-notes)
+  > header
+  > button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 14px;
+  height: 1.6px;
+  border-radius: 2px;
+  background: currentColor;
+  transform: rotate(45deg);
+}
+.extension-panel-box:has(> .extension-panel-body > .nt-notes)
+  > header
+  > button::after {
+  transform: rotate(-45deg);
+}

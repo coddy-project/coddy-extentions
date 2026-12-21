@@ -32,6 +32,9 @@ jobs:
       - name: Install example test dependencies
         working-directory: coddy-extentions
         run: npm ci --ignore-scripts
+      - name: Bundle Notes & Tasks
+        working-directory: coddy-extentions
+        run: npm run build:notes
       - name: Test examples
         working-directory: coddy-extentions
         env:

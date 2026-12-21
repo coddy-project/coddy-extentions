@@ -1,0 +1,10 @@
+{
+  "api": 1,
+  "id": "notes-tasks",
+  "name": "Notes & Tasks",
+  "version": "1.1.0",
+  "description": "Edit local Markdown and text files, open today's plan and check off tasks.",
+  "permissions": ["ui.page"],
+  "required_features": ["ui.pages", "theme.tokens"],
+  "ui": { "entry": "main.js", "styles": ["style.css"] }
+}

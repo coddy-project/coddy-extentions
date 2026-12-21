@@ -2,9 +2,15 @@
   "name": "coddy-extentions",
   "private": true,
   "type": "module",
-  "scripts": { "test": "vitest run" },
+  "scripts": {
+    "build:notes": "bash notes-tasks/build.sh",
+    "test": "vitest run"
+  },
   "devDependencies": {
+    "dompurify": "3.5.2",
+    "esbuild": "0.28.2",
     "jsdom": "26.1.0",
+    "marked": "18.4.2",
     "vitest": "3.2.7"
   }
 }
