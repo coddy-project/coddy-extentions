@@ -1,4 +1,16 @@
-# Create a JavaScript extension
+# Coddy extensions
+
+## API 4
+
+See the [build and installation guide](api-v4/README.md) for all ten examples and the [Studio profile](api-v4/studio/product.json). They require a [Coddy build with API 4](https://github.com/coddy-project/coddy-agent/pull/887).
+
+| Package | Examples |
+| --- | --- |
+| Studio | [Workbench](api-v4/workbench/), [Code and Cowork](api-v4/workspace-tabs/), [FoxxyCode API](api-v4/foxxycode-api/), [Review Desk](api-v4/review-desk/) |
+| Optional UI | [Project Desk](api-v4/project-desk/), [Foxxy Context Optimizer](api-v4/foxxy-context-optimizer/), [Provider Studio](api-v4/provider-studio/) |
+| Optional integrations | [Editor Review](api-v4/editor-review/), [Policy Lab](api-v4/policy-lab/), [Notice Inbox](api-v4/notice-inbox/) |
+
+## Create a JavaScript extension
 
 Start with [first-extension](first-extension/). It contains the two files an extension needs: a root `manifest.json` and one `main.js` ES module exporting `activate(coddy)`. No Node.js or build step is required.
 
