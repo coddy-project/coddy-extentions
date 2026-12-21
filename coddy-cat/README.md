@@ -32,7 +32,7 @@ Open **Settings → Extensions → Install ZIP**, choose `coddy-cat.zip`, inspec
 
 `activate(coddy)` opens one free-floating overlay with `coddy.ui.openOverlay({ id: "coddy-cat", mount })`. The overlay is a fixed `div.pc-cat` holding a 24x12 canvas with `pointer-events: none`, so it takes no clicks and changes neither the transcript nor the composer. The cleanup function returned by `mountCoddyCat` cancels the animation frame and removes the box.
 
-Every animation frame polls `coddy.chat.status()` and reads the visible live status phrase from `[data-testid="typing-dots"]` (`.typing-dots-status`, `.typing-dots-status-verb`). Finished summaries, `tasks-only` rows and the empty idle slot are ignored. The cat is shown only while `turnActive` is true and `activity` is one of `thinking`, `writing`, `tool`, `waiting` or `preparing`, with no pending permission or question. If the live line scrolls out of the chat viewport or its text is shorter than 24 px, the cat hides.
+Every animation frame reads `coddy.nav.currentRoute()` and draws only when its branch is `session`; Settings, Extensions, History, Scheduler, Docs, Statistics, the onboarding screens and other rail routes hide the overlay instead of letting it draw over open menus. Hosts without `nav.currentRoute` fall back to the previous chat-only behavior. The frame then polls `coddy.chat.status()` and reads the visible live status phrase from `[data-testid="typing-dots"]` (`.typing-dots-status`, `.typing-dots-status-verb`). Finished summaries, `tasks-only` rows and the empty idle slot are ignored. The cat is shown only while `turnActive` is true and `activity` is one of `thinking`, `writing`, `tool`, `waiting` or `preparing`, with no pending permission or question. If the live line scrolls out of the chat viewport or its text is shorter than 24 px, the cat hides.
 
 `placeCat()` limits the horizontal track to the live status text itself: `minX` is the text's left edge, `maxX` is its right edge minus 24, and the top keeps a 1 px lift above the text. At either end the cat pauses for 280 ms, turns and walks back, so it never drifts into the empty half of the column and stays inside the glyph gap between two transcript lines.
 
@@ -58,8 +58,9 @@ The sprite has seven poses in one 24x12 palette: `walk`, `sit`, `groom` (4 frame
 
 ## Compatibility and permissions
 
-- Manifest API 1, id `coddy-cat`, version `1.0.0`; `permissions: ["ui.page"]`, `required_features: ["ui.pages"]`; no backend, no network requests, no settings.
+- Manifest API 1, id `coddy-cat`, version `1.0.1`; `permissions: ["ui.page"]`, `required_features: ["ui.pages"]`; no backend, no network requests, no settings.
 - Verified against stock Coddy 1.5.18 in an isolated home via Playwright: a live `Writing the answer` turn at 1280x900 and 390x844, dark and light themes, showed `walk`, `groom`, `doze`, `look` and `sit` over real live status lines with no page errors. `wash` and `stretch` are covered by the palette/frame tests and the deterministic prototype runs. The unit tests also run under the repository's 1.4.23 host stub.
+- Live Coddy 1.5.18 route check with the fixed overlay: on `#/s/<session>` the 24x12 cat is visible during `Running a command` and inside the status text, changing `location.hash` to `#/settings/extensions` hides it (`hidden: true`), and returning to the session shows it walking again with no page errors.
 - Registered in `test/examples.test.ts` (activation plus three named tests) and in the root README example index and ZIP table.
 
 ## Known limitations

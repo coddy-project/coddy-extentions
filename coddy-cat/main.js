@@ -461,6 +461,17 @@ export function shouldWalk(status) {
   return typeof status.activity === "string" && WALK_ACTIVITIES.has(status.activity);
 }
 
+/** The cat belongs to the chat screen. Settings, Extensions, History,
+ *  Scheduler, Docs and other rail screens are not chat routes, so a menu
+ *  open over a still-running turn hides it instead of drawing on top.
+ *  Hosts before the navigation API (or a route snapshot without a branch)
+ *  keep the old chat-only behaviour. */
+export function isChatRoute(route) {
+  if (route === null || route === undefined) return true;
+  if (typeof route !== "object" || typeof route.branch !== "string") return true;
+  return route.branch === "session";
+}
+
 /** The visible live status line of the running turn, or null. Finished
  *  summaries, idle slots and tasks-only rows are not live phrases. */
 export function findStatusLine(doc) {
@@ -814,6 +825,14 @@ function readStatus(coddy) {
   }
 }
 
+function readRoute(coddy) {
+  try {
+    return coddy?.nav?.currentRoute?.() ?? null;
+  } catch {
+    return null;
+  }
+}
+
 function measurePlacement(doc, win, catWidth, catHeight) {
   const line = findStatusLine(doc);
   if (!line) return null;
@@ -879,7 +898,7 @@ export function mountCoddyCat(element, coddy) {
     raf = win.requestAnimationFrame(tick);
 
     const status = readStatus(coddy);
-    if (!shouldWalk(status)) {
+    if (!shouldWalk(status) || !isChatRoute(readRoute(coddy))) {
       hide();
       return;
     }

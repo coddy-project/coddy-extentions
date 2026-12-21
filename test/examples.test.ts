@@ -416,6 +416,26 @@ test("coddy cat walks only during working activities and stays inside the status
   expect(coddyCat.restDurationMs("doze", 1)).toBe(2800);
 });
 
+test("coddy cat hides outside the session route but tolerates hosts without route info", () => {
+  expect(
+    coddyCat.isChatRoute({ branch: "session", sessionId: "s1" }),
+  ).toBe(true);
+  for (const branch of [
+    "settings",
+    "history",
+    "scheduler",
+    "statistics",
+    "docs",
+    "swarm",
+    "draft",
+    "none",
+  ]) {
+    expect(coddyCat.isChatRoute({ branch, sessionId: null })).toBe(false);
+  }
+  expect(coddyCat.isChatRoute(null)).toBe(true);
+  expect(coddyCat.isChatRoute({})).toBe(true);
+});
+
 test("coddy cat pose frames are compact 24x12 sprites with closed-eye sleep and blink", () => {
   for (const [pose, count] of Object.entries(
     coddyCat.CAT_POSE_FRAME_COUNTS as Record<string, number>,
