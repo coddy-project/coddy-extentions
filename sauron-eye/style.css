@@ -192,3 +192,15 @@
     animation: none;
   }
 }
+
+/* A light theme leaves the Eye of Sauron powerless: it sleeps the day away,
+   closed, dim and still, and wakes when a dark theme returns. */
+.se-eye[data-dormant="true"] {
+  filter: none;
+  opacity: 0.62;
+  animation: none;
+}
+.se-eye[data-dormant="true"] .se-canvas {
+  filter: saturate(0.3) brightness(0.92);
+  animation: none;
+}

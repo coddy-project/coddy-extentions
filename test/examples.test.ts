@@ -1249,3 +1249,48 @@ test("sauron eye cursor is an arrow whose head is the burning eye", () => {
   expect(at(calm, 19, 0)).toBeUndefined();
   expect(at(calm, 18, 21)).toBeUndefined();
 });
+
+test("sauron eye holds the focus of a tap through the burst and lets go after", () => {
+  // A tap has no hovering pointer behind it: it holds the spot long enough
+  // for the burst (2 sweeps of 620ms) and the fade (260ms) to play out.
+  expect(sauronEye.TAP_FOCUS_MS).toBeGreaterThan(2 * 620 + 260);
+  expect(sauronEye.TAP_FOCUS_MS).toBeLessThanOrEqual(4000);
+  expect(sauronEye.tapFocusHeld(3000, 2999)).toBe(true);
+  expect(sauronEye.tapFocusHeld(3000, 0)).toBe(true);
+  expect(sauronEye.tapFocusHeld(3000, 3000)).toBe(false);
+  expect(sauronEye.tapFocusHeld(3000, 3001)).toBe(false);
+  // 0 means no tap is held (mouse hover keeps its own pointer).
+  expect(sauronEye.tapFocusHeld(0, 100)).toBe(false);
+  expect(sauronEye.tapFocusHeld(null, 100)).toBe(false);
+});
+test("sauron eye sleeps through a light theme: closed, still and watching nothing", () => {
+  expect(sauronEye.themeDormant("light")).toBe(true);
+  expect(sauronEye.themeDormant({ mode: "light" })).toBe(true);
+  expect(sauronEye.themeDormant(" Light ")).toBe(true);
+  expect(sauronEye.themeDormant("dark")).toBe(false);
+  expect(sauronEye.themeDormant({ mode: "dark" })).toBe(false);
+  expect(sauronEye.themeDormant(null)).toBe(false);
+  expect(sauronEye.themeDormant(undefined)).toBe(false);
+
+  // Asleep: a frozen frame - the same at any time, no flames, no gaze.
+  const asleepA = sauronEye.pixelEye({ state: "idle", timeMs: 0, asleep: true });
+  const asleepB = sauronEye.pixelEye({
+    state: "writing",
+    timeMs: 5000,
+    gazeX: 4,
+    gazeY: 2,
+    focus: true,
+    asleep: true,
+  });
+  expect(Array.from(asleepA).join(",")).toBe(Array.from(asleepB).join(","));
+  const colors = sauronEye.EYE_COLORS;
+  const count = (grid: Uint8Array, wanted: number[]) =>
+    Array.from(grid).filter((c) => wanted.includes(c)).length;
+  // Closed lids: no pupil, no burning iris, no flames above the socket.
+  const awake = sauronEye.pixelEye({ state: "idle", timeMs: 0 });
+  expect(count(asleepA, [colors.pupil])).toBe(0);
+  expect(count(asleepA, [colors.glow, colors.core, colors.mid, colors.outer]))
+    .toBe(0);
+  expect(count(awake, [colors.pupil])).toBeGreaterThan(0);
+  expect(Array.from(asleepA).join(",")).not.toBe(Array.from(awake).join(","));
+});

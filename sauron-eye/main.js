@@ -10,7 +10,7 @@
    host classes; the eye is decorative and takes no clicks. */
 
 const EYE_SIZE = 112;
-const EYE_SIZE_NARROW = 56;
+const EYE_SIZE_NARROW = 48;
 const NARROW_WIDTH = 640;
 const MARGIN_PX = 16;
 const RELAYOUT_MS = 120;
@@ -39,6 +39,10 @@ const SETTLED_PULSE_MS = 380;
 /** After the burst the ray fades out over this stretch and disappears; the
  *  Eye keeps looking at the line and pulsing without it. */
 const RAY_FADE_MS = 260;
+/** How long a tap on the text keeps the Eye focused: a touch screen has no
+ *  pointer that stays, so a tap holds a pointer spot through the burst and
+ *  its fade and lets go after this stretch. */
+export const TAP_FOCUS_MS = 2600;
 /** How far, in gaze cells, the focused pupil slides with the darting spot:
  *  it stays aimed at the text and swings along the line with the ray. */
 const DART_SWING_X = 2.4;
@@ -362,6 +366,14 @@ export function pupilRadiusFor(state, focus = false) {
   return focus ? base + PUPIL_FOCUS_BONUS : base;
 }
 
+/** In a light theme the Eye of Sauron is powerless: it sleeps through the
+ *  day as a closed, still, dim sprite and watches nothing - no gaze, no
+ *  ray, no pulse, no blink. A dark theme wakes it. */
+export function themeDormant(theme) {
+  const mode = typeof theme === "string" ? theme : theme?.mode;
+  return String(mode ?? "").trim().toLowerCase() === "light";
+}
+
 /** The lidless Eye closes only when the chat is quiet; any pending thing
  *  keeps it open. */
 export function blinkAllowed(state) {
@@ -411,6 +423,13 @@ export function dartFade(
   if (after <= 0) return 1;
   if (after >= fade) return 0;
   return 1 - after / fade;
+}
+
+/** Whether a tap's held pointer spot is still alive at `nowMs` (until 0
+ *  means no tap is held: mouse hover keeps its own pointer). */
+export function tapFocusHeld(untilMs, nowMs) {
+  const until = Number(untilMs) || 0;
+  return until > 0 && Number(nowMs) < until;
 }
 
 /** The gaze of the focused Eye on the hovered line: it looks at the lit spot
@@ -827,22 +846,30 @@ function drawFlames(grid, state, timeMs, focus) {
  *  - `timeMs`: drives the flame flicker, one step per state interval. */
 export function pixelEye(input = {}) {
   const state = String(input?.state ?? "idle");
-  const focus = input?.focus === true;
+  const asleep = input?.asleep === true;
+  const focus = !asleep && input?.focus === true;
   const settled = input?.settled === true;
-  const gazeX = CLAMP(Number(input?.gazeX) || 0, -MAX_GAZE_X, MAX_GAZE_X);
-  const gazeY = CLAMP(Number(input?.gazeY) || 0, -MAX_GAZE_Y, MAX_GAZE_Y);
+  const gazeX = asleep
+    ? 0
+    : CLAMP(Number(input?.gazeX) || 0, -MAX_GAZE_X, MAX_GAZE_X);
+  const gazeY = asleep
+    ? 0
+    : CLAMP(Number(input?.gazeY) || 0, -MAX_GAZE_Y, MAX_GAZE_Y);
   const pupilRx = Math.max(
     0.5,
     Number(input?.pupilRx) || PUPIL_RX.idle,
   );
-  const blink = CLAMP(Number(input?.blink) || 0, 0, 1);
+  const blink = asleep ? 1 : CLAMP(Number(input?.blink) || 0, 0, 1);
   const open = 1 - blink * 0.94;
   // The halo breathes: an excited Eye (pointer on the text) flickers its glow
   // fast, a settled one (after its burst of readings) keeps a slower pulse,
   // a calm one is slowest - always between its state shade and the next one.
-  const haloShade = EYE_COLORS[HALO[state] ?? "haloDim"];
+  const haloShade = asleep
+    ? EYE_COLORS.haloDim
+    : EYE_COLORS[HALO[state] ?? "haloDim"];
   const pulseMs = focus ? (settled ? SETTLED_PULSE_MS : 110) : 620;
-  const pulse = Math.floor((Number(input?.timeMs) || 0) / pulseMs) % 2;
+  const pulse =
+    !asleep && Math.floor((Number(input?.timeMs) || 0) / pulseMs) % 2;
   const halo =
     pulse && haloShade < EYE_COLORS.haloDemand ? haloShade + 1 : haloShade;
   const grid = new Uint8Array(EYE_COLS * EYE_ROWS);
@@ -912,7 +939,9 @@ export function pixelEye(input = {}) {
     }
   }
 
-  drawFlames(grid, state, Number(input?.timeMs) || 0, focus && !settled);
+  if (!asleep) {
+    drawFlames(grid, state, Number(input?.timeMs) || 0, focus && !settled);
+  }
   return grid;
 }
 
@@ -1058,6 +1087,15 @@ function composerDraft(coddy) {
   }
 }
 
+/** The host theme snapshot, or null when the host does not offer one. */
+function readTheme(coddy) {
+  try {
+    return coddy.theme?.get?.() ?? null;
+  } catch {
+    return null;
+  }
+}
+
 function scrollMetrics(scroll, win) {
   if (scroll && scroll.scrollHeight > scroll.clientHeight + 4) {
     return {
@@ -1106,6 +1144,7 @@ function mountEye(element, coddy) {
   root.hidden = true;
   root.dataset.state = "idle";
   root.dataset.focus = "false";
+  root.dataset.dormant = "false";
   root.setAttribute("aria-hidden", "true");
   const canvas = doc.createElement("canvas");
   canvas.className = "se-canvas";
@@ -1141,6 +1180,8 @@ function mountEye(element, coddy) {
   let box = null;
   let boxTarget = null;
   let pointer = null;
+  let pointerUntil = 0;
+  let dormant = false;
   let state = "idle";
   let pupilRx = pupilRadiusFor("idle");
   let nextBlinkAt = 0;
@@ -1161,10 +1202,27 @@ function mountEye(element, coddy) {
   };
   const onPointerMove = (event) => {
     pointer = { x: event.clientX, y: event.clientY };
+    pointerUntil = 0;
     dirty = true;
   };
+  // A touch screen has no pointer that stays: a tap holds a spot on the text
+  // for TAP_FOCUS_MS so the burst of readings and its fade still play.
+  const onPointerDown = (event) => {
+    pointer = { x: event.clientX, y: event.clientY };
+    pointerUntil = (win.performance?.now?.() ?? 0) + TAP_FOCUS_MS;
+    dirty = true;
+  };
+  // A touch pointer is released right after its tap (pointerout/leave), but
+  // the tap holds its spot for TAP_FOCUS_MS: a leave while a tap is held does
+  // not let go of it. Only a cancel (a scroll taking over) does.
   const onPointerLeave = () => {
+    if (pointerUntil) return;
     pointer = null;
+    dirty = true;
+  };
+  const onPointerCancel = () => {
+    pointer = null;
+    pointerUntil = 0;
     dirty = true;
   };
 
@@ -1189,9 +1247,10 @@ function mountEye(element, coddy) {
       gazeY: pose.y,
       pupilRx,
       blink,
-      timeMs: now,
+      timeMs: dormant ? 0 : now,
       focus: focused,
       settled: focused && settled,
+      asleep: dormant,
     });
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     let lastColor = -1;
@@ -1319,23 +1378,34 @@ function mountEye(element, coddy) {
     };
 
     const status = readStatus(coddy);
+    // A light theme leaves the Eye of Sauron powerless: it sleeps (closed,
+    // dim, still, watching nothing) until a dark theme wakes it.
+    const nextDormant = themeDormant(readTheme(coddy));
+    if (nextDormant !== dormant) {
+      dormant = nextDormant;
+      root.dataset.dormant = dormant ? "true" : "false";
+    }
     const rows = collectRows(inner, viewport);
     // The host's turn flag can lag while a tool runs or a notice is already
     // on screen, so live rows count as a running turn as well.
     const activeTurn =
-      status.turnActive === true ||
+      !dormant &&
+      (status.turnActive === true ||
       (status.activity !== "" && status.activity !== "idle") ||
       rows.some(
         (entry) => isLiveToolStatus(entry.row.getAttribute("data-status")),
       ) ||
-      inner.querySelector('[data-testid="typing-dots-status"]') !== null;
-    const nextState = eyeStateFor({
-      ...status,
-      turnActive: activeTurn,
-      atBottom: isAtBottom(scrollMetrics(scroll, win)),
-      draft: composerDraft(coddy),
-    });
+      inner.querySelector('[data-testid="typing-dots-status"]') !== null);
+    const nextState = dormant
+      ? "idle"
+      : eyeStateFor({
+          ...status,
+          turnActive: activeTurn,
+          atBottom: isAtBottom(scrollMetrics(scroll, win)),
+          draft: composerDraft(coddy),
+        });
     const pointerLine =
+      !dormant &&
       pointer &&
       pointer.x >= viewport.left &&
       pointer.x <= viewport.right &&
@@ -1355,7 +1425,7 @@ function mountEye(element, coddy) {
         : anchorYFor(viewport, watchingNewest);
 
     const column = inner.getBoundingClientRect();
-    const focus = pointerOverText(pointer, viewport, column);
+    const focus = !dormant && pointerOverText(pointer, viewport, column);
     if (focus !== focused) {
       focused = focus;
     }
@@ -1396,6 +1466,8 @@ function mountEye(element, coddy) {
     const placeCenter =
       nextState === "summoned"
         ? viewport.bottom
+        : dormant
+          ? viewport.top + viewport.height * READING_ANCHOR
         : focusCenter === null
           ? null
           : focusCenter - LINE_HOVER_PX;
@@ -1478,6 +1550,11 @@ function mountEye(element, coddy) {
   function tick(now) {
     if (stopped) return;
     frame = win.requestAnimationFrame(tick);
+    if (pointer && pointerUntil && !tapFocusHeld(pointerUntil, now)) {
+      pointer = null;
+      pointerUntil = 0;
+      dirty = true;
+    }
     const scrolling = now - scrolledAt < SCROLL_FAST_MS;
     if (dirty && now - measuredAt >= (scrolling ? SCROLL_RELAYOUT_MS : RELAYOUT_MS)) {
       measure(now);
@@ -1488,10 +1565,11 @@ function mountEye(element, coddy) {
     // A couple of fast readings of the hovered line, then the darting rests
     // while the Eye keeps pulsing: calmer easing once settled.
     const phase =
-      focused && dart
+      !dormant && focused && dart
         ? dartPhase(now - burstStartAt)
         : { settled: true, fraction: 0 };
-    const phaseName = focused ? (phase.settled ? "settled" : "burst") : "false";
+    const phaseName =
+      !dormant && focused ? (phase.settled ? "settled" : "burst") : "false";
     if (phaseName !== focusPhase) {
       focusPhase = phaseName;
       root.dataset.focus = phaseName;
@@ -1513,7 +1591,11 @@ function mountEye(element, coddy) {
     // The ray: excited by a pointer on a text line it darts along that line
     // in a fast round trip; during a turn the spotlight sweeps the thought.
     let dartAt = null;
-    if (focused && dart) {
+    if (dormant) {
+      rayRect = null;
+      spotAim = null;
+      rayAlpha = 0;
+    } else if (focused && dart) {
       dartAt = phase.settled ? null : phase.fraction;
       rayRect = dart;
       spotAim = spotlightPoint(dart, phase.fraction);
@@ -1558,7 +1640,7 @@ function mountEye(element, coddy) {
     );
 
     let blink = 0;
-    if (blinkAllowed(state)) {
+    if (!dormant && blinkAllowed(state)) {
       if (now >= nextBlinkAt) {
         blinkStart = now;
         nextBlinkAt =
@@ -1581,8 +1663,9 @@ function mountEye(element, coddy) {
   });
   doc.addEventListener("scroll", onScroll, true);
   doc.addEventListener("pointermove", onPointerMove, { passive: true });
+  doc.addEventListener("pointerdown", onPointerDown, { passive: true });
   doc.addEventListener("pointerleave", onPointerLeave, { passive: true });
-  doc.addEventListener("pointercancel", onPointerLeave, { passive: true });
+  doc.addEventListener("pointercancel", onPointerCancel, { passive: true });
   win.addEventListener("resize", markDirty);
 
   const stops = [];
@@ -1596,6 +1679,7 @@ function mountEye(element, coddy) {
   };
   subscribe((listener) => coddy.chat.onStatusChange(listener), markDirty);
   subscribe((listener) => coddy.composer.onDraftChange(listener), markDirty);
+  subscribe((listener) => coddy.theme.onChange(listener), markDirty);
   subscribe((type, listener) => coddy.events.on(type, listener), "tabChanged", markDirty);
   subscribe((type, listener) => coddy.events.on(type, listener), "turnEnded", markDirty);
   subscribe(
@@ -1613,9 +1697,10 @@ function mountEye(element, coddy) {
     win.cancelAnimationFrame(frame);
     observer.disconnect();
     doc.removeEventListener("scroll", onScroll, true);
-    doc.removeEventListener("pointermove", onPointerMove);
-    doc.removeEventListener("pointerleave", onPointerLeave);
-    doc.removeEventListener("pointercancel", onPointerLeave);
+  doc.removeEventListener("pointermove", onPointerMove);
+  doc.removeEventListener("pointerdown", onPointerDown);
+  doc.removeEventListener("pointerleave", onPointerLeave);
+  doc.removeEventListener("pointercancel", onPointerCancel);
     win.removeEventListener("resize", markDirty);
     for (const handle of stops) handle.remove();
     root.remove();
