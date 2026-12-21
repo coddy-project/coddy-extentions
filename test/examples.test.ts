@@ -1106,6 +1106,15 @@ test("sauron eye reads a hovered line twice, then rests while still pulsing", ()
   expect(sauronEye.dartPhase(5000)).toEqual({ settled: true, fraction: 0 });
   expect(sauronEye.dartPhase(-50).settled).toBe(false);
 
+  // The ray is fully there through the burst, then fades out over 260ms
+  // and disappears: nothing stays lit on the line afterwards.
+  expect(sauronEye.dartFade(0)).toBe(1);
+  expect(sauronEye.dartFade(1240)).toBe(1);
+  expect(sauronEye.dartFade(1370)).toBeCloseTo(0.5);
+  expect(sauronEye.dartFade(1500)).toBe(0);
+  expect(sauronEye.dartFade(9000)).toBe(0);
+  expect(sauronEye.dartFade(-100)).toBe(1);
+
   // Settled: the racing flames calm back to the rest height, and the halo
   // keeps pulsing (every 380ms) instead of freezing.
   const colors = sauronEye.EYE_COLORS;

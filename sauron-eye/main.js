@@ -36,6 +36,9 @@ const SPOT_FAST_SWEEP_MS = 620;
 const DART_BURSTS = 2;
 const DART_BURST_MS = SPOT_FAST_SWEEP_MS * DART_BURSTS;
 const SETTLED_PULSE_MS = 380;
+/** After the burst the ray fades out over this stretch and disappears; the
+ *  Eye keeps looking at the line and pulsing without it. */
+const RAY_FADE_MS = 260;
 /** How far, in gaze cells, the focused pupil slides with the darting spot:
  *  it stays aimed at the text and swings along the line with the ray. */
 const DART_SWING_X = 2.4;
@@ -392,6 +395,22 @@ export function dartPhase(
     settled: elapsed >= span,
     fraction: spotlightSweep(Math.min(elapsed, span), sweepMs),
   };
+}
+
+/** How opaque the ray is `elapsedMs` after the pointer landed on a line: 1
+ *  through the burst, then fading to 0 over `fadeMs` once it has settled. */
+export function dartFade(
+  elapsedMs,
+  burstMs = DART_BURST_MS,
+  fadeMs = RAY_FADE_MS,
+) {
+  const elapsed = Math.max(0, Number(elapsedMs) || 0);
+  const span = Math.max(0, Number(burstMs) || DART_BURST_MS);
+  const fade = Math.max(1, Number(fadeMs) || RAY_FADE_MS);
+  const after = elapsed - span;
+  if (after <= 0) return 1;
+  if (after >= fade) return 0;
+  return 1 - after / fade;
 }
 
 /** The gaze of the focused Eye on the hovered line: it looks at the lit spot
@@ -1109,6 +1128,7 @@ function mountEye(element, coddy) {
   let spotStartAt = 0;
   let spotAim = null;
   let rayRect = null;
+  let rayAlpha = 1;
   let eyeBox = null;
   let stopped = false;
   let frame = 0;
@@ -1208,7 +1228,7 @@ function mountEye(element, coddy) {
   function paintRays(now) {
     fitRays();
     if (!rayCtx) return;
-    if (!rayRect || !spotAim || !eyeBox) {
+    if (!rayRect || !spotAim || !eyeBox || rayAlpha <= 0.02) {
       if (raysLit) {
         rayCtx.clearRect(0, 0, rayW, rayH);
         raysLit = false;
@@ -1220,6 +1240,7 @@ function mountEye(element, coddy) {
     const period = SPOT_BEAM_DASH + SPOT_BEAM_GAP;
     const phase = Math.floor(now / RAY_STEP_MS) % period;
     rayCtx.clearRect(0, 0, rayW, rayH);
+    rayCtx.globalAlpha = Math.max(0, Math.min(1, rayAlpha));
 
     const aim = { x: spotAim.x * dpr, y: spotAim.y * dpr };
     const midX = eyeBox.x * dpr;
@@ -1263,6 +1284,7 @@ function mountEye(element, coddy) {
         rayCtx.fillRect(x, y, cell, cell);
       }
     }
+    rayCtx.globalAlpha = 1;
     raysLit = true;
   }
 
@@ -1495,12 +1517,15 @@ function mountEye(element, coddy) {
       dartAt = phase.settled ? null : phase.fraction;
       rayRect = dart;
       spotAim = spotlightPoint(dart, phase.fraction);
+      rayAlpha = dartFade(now - burstStartAt);
     } else if (spot) {
       rayRect = spot.rect;
       spotAim = spotlightPoint(spot.rect, spotlightSweep(now - spotStartAt));
+      rayAlpha = 1;
     } else {
       rayRect = null;
       spotAim = null;
+      rayAlpha = 0;
     }
     let goal = target;
     if (spotAim && eyeBox && (focused || state !== "searching")) {
