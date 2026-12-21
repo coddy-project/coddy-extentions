@@ -1294,3 +1294,53 @@ test("sauron eye sleeps through a light theme: closed, still and watching nothin
   expect(count(awake, [colors.pupil])).toBeGreaterThan(0);
   expect(Array.from(asleepA).join(",")).not.toBe(Array.from(awake).join(","));
 });
+
+test("sauron eye hides while a host drawer, dialog or menu is open over the chat", () => {
+  document.body.innerHTML = "<div class='messages-inner'></div>";
+  const add = (tag: string, attrs: Record<string, string>, style = "") => {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    if (style) el.setAttribute("style", style);
+    document.body.append(el);
+    return el;
+  };
+  expect(sauronEye.hostOverlayOpen(document)).toBe(false);
+
+  // Settings / history / scheduler drawers and the docs and scheduler panels.
+  for (const attr of [
+    { "data-testid": "settings-screen" },
+    { "data-testid": "sessions" },
+    { "data-testid": "scheduler-drawer" },
+    { class: "settings-dock-cluster" },
+    { class: "docs-dock-cluster" },
+    { role: "dialog" },
+    { "aria-modal": "true" },
+    { role: "menu" },
+    { class: "confirm-dialog-backdrop" },
+  ]) {
+    const el = add("aside", attr as Record<string, string>);
+    expect(sauronEye.hostOverlayOpen(document)).toBe(true);
+    el.remove();
+    expect(sauronEye.hostOverlayOpen(document)).toBe(false);
+  }
+
+  // Closed or hidden layers do not count.
+  const shut = add("aside", { "data-testid": "settings-screen" }, "display: none");
+  expect(sauronEye.hostOverlayOpen(document)).toBe(false);
+  shut.remove();
+  const wrapped = document.createElement("div");
+  wrapped.hidden = true;
+  wrapped.innerHTML = "<div role='dialog'></div>";
+  document.body.append(wrapped);
+  expect(sauronEye.hostOverlayOpen(document)).toBe(false);
+  wrapped.remove();
+  const dialog = add("dialog", {});
+  expect(sauronEye.hostOverlayOpen(document)).toBe(false);
+  dialog.setAttribute("open", "");
+  expect(sauronEye.hostOverlayOpen(document)).toBe(true);
+  dialog.remove();
+  const aria = add("div", { role: "dialog", "aria-hidden": "true" });
+  expect(sauronEye.hostOverlayOpen(document)).toBe(false);
+  aria.remove();
+  document.body.innerHTML = "";
+});

@@ -374,6 +374,53 @@ export function themeDormant(theme) {
   return String(mode ?? "").trim().toLowerCase() === "light";
 }
 
+/** Host surfaces that open over the conversation: drawers (settings, history,
+ *  scheduler, docs), dialogs and sheets, menus and their backdrops. The
+ *  extension overlay layer sits above them, so the Eye steps out of sight
+ *  while one of these is open instead of drawing over it. */
+export const OVERLAY_SELECTORS = [
+  '[data-testid="settings-screen"]',
+  '[data-testid="sessions"]',
+  '[data-testid="scheduler-drawer"]',
+  ".settings-dock-cluster",
+  ".scheduler-dock-cluster",
+  ".docs-dock-cluster",
+  '[role="dialog"]',
+  '[aria-modal="true"]',
+  '[role="menu"]',
+  "dialog[open]",
+  ".mode-menu-backdrop",
+  ".slash-sheet-backdrop",
+  ".confirm-dialog-backdrop",
+  ".docs-lightbox",
+];
+
+/** Whether an element is actually on screen (not hidden by attribute, inline
+ *  style or a hidden ancestor). Closed drawers and dialogs that stay in the
+ *  DOM do not count. */
+function hostShown(el) {
+  if (!el || el.hidden === true) return false;
+  if (el.getAttribute("aria-hidden") === "true") return false;
+  if (el.closest("[hidden]")) return false;
+  const win = el.ownerDocument?.defaultView;
+  const style = win?.getComputedStyle?.(el);
+  if (style && (style.display === "none" || style.visibility === "hidden")) {
+    return false;
+  }
+  return true;
+}
+
+/** True while any host drawer, dialog, sheet or menu is open over the chat. */
+export function hostOverlayOpen(doc) {
+  if (!doc?.querySelectorAll) return false;
+  for (const selector of OVERLAY_SELECTORS) {
+    for (const el of doc.querySelectorAll(selector)) {
+      if (hostShown(el)) return true;
+    }
+  }
+  return false;
+}
+
 /** The lidless Eye closes only when the chat is quiet; any pending thing
  *  keeps it open. */
 export function blinkAllowed(state) {
@@ -1350,6 +1397,19 @@ function mountEye(element, coddy) {
   function measure(now) {
     measuredAt = now;
     dirty = false;
+    // A host drawer, dialog or menu opened over the chat: the overlay layer
+    // is above the host's own panels, so the Eye hides rather than draw on
+    // top of them.
+    if (hostOverlayOpen(doc)) {
+      target = null;
+      spot = null;
+      spotAim = null;
+      rayRect = null;
+      dart = null;
+      focused = false;
+      root.hidden = true;
+      return;
+    }
     const scroll =
       doc.querySelector("#messages.chat-scroll") ??
       doc.querySelector(".chat-scroll");
