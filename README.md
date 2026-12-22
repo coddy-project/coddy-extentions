@@ -44,6 +44,7 @@ The [manifest schema](manifest.schema.json) documents compatibility declarations
 | [ok-coddy-addon](ok-coddy-addon/main.js) | Targeted placement after `host/model`, `renameRow` and `hooks.invoke`, without whole-screen alters or DOM access to the panel. |
 | [neuraldeep-onboarding](neuraldeep-onboarding/main.js) | An onboarding dialog that writes the provider, optional proxy and `neuraldeep/qwen3.6-35b-a3b` model through one `coddy.providers.upsert` call by name. |
 | [neuraldeep-stability](neuraldeep-stability/main.js)   | A declarative Settings block that appears only in the `neuraldeep` provider row and renders `status.neuraldeep.ru/api/v2/uptime.json` through the server-side `coddy.net.fetch` proxy: current status, per-component uptime and daily history.     |
+| [chat-comments](chat-comments/README.md)                | Comments on selected text in a conversation: the comments stay above the composer and go out with the next prompt as `<coddy-comment>` blocks on Enter or Send; the field itself stays clean. |
 | [wasm-ui](wasm-ui/main.js) | Browser WebAssembly: `coddy.assets.bytes` loads `module.wasm` from the package and the page computes inside the browser. |
 | [hive-replay](hive-replay/main.js) | A compact beehive replay of a chat's subagent runs: queen in the centre, at most twelve live cells, finished agents folding into one done-counter cell. |
 | [coddy-cat](coddy-cat/README.md) | A 24x12 Coddy Cat that paces above the live status line inside the text width, then sits, grooms, stretches, looks around or dozes during a turn. |
@@ -77,6 +78,7 @@ python -m zipfile -c ../build/extensions/first-extension.zip manifest.json main.
 | `ok-coddy-addon` | `manifest.json`, `main.js` |
 | `neuraldeep-onboarding` | `manifest.json`, `main.js`, `style.css` |
 | `neuraldeep-stability` | `manifest.json`, `main.js`, `style.css` |
+| `chat-comments` | `manifest.json`, `main.js`, `style.css` |
 | `wasm-ui` | `manifest.json`, `main.js`, `module.wasm` |
 | `hive-replay` | `manifest.json`, `main.js`, `style.css` |
 | `coddy-cat` | `manifest.json`, `main.js`, `style.css` |

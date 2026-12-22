@@ -1,0 +1,10 @@
+{
+  "api": 1,
+  "id": "chat-comments",
+  "name": "Chat comments",
+  "version": "0.1.0",
+  "description": "Comment on selected text in a conversation, keep the comments above the composer and send them as part of the prompt.",
+  "permissions": ["ui.page", "sessions.read"],
+  "required_features": ["ui.pages"],
+  "ui": { "entry": "main.js", "styles": ["style.css"] }
+}

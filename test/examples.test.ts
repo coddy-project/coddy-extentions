@@ -30,6 +30,7 @@ import * as hiveReplay from "../hive-replay/main.js";
 import * as notesTasks from "../notes-tasks/main.js";
 // @ts-expect-error - JavaScript example, no generated declaration module
 import * as coddyCat from "../coddy-cat/main.js";
+import * as chatComments from "../chat-comments/main.js";
 
 vi.mock("coddy-remote-env", () => ({
   requireEnvironmentReload: vi.fn(),
@@ -51,6 +52,7 @@ const modules = {
   "hive-replay": hiveReplay,
   "notes-tasks": notesTasks,
   "coddy-cat": coddyCat,
+  "chat-comments": chatComments,
 };
 const runtimes: ExtensionRuntime[] = [];
 
