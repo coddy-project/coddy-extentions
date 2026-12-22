@@ -28,6 +28,8 @@ import * as neuraldeepStability from "../neuraldeep-stability/main.js";
 import * as hiveReplay from "../hive-replay/main.js";
 // @ts-expect-error - JavaScript example, no generated declaration module
 import * as notesTasks from "../notes-tasks/main.js";
+// @ts-expect-error - JavaScript example, no generated declaration module
+import * as chatComments from "../chat-comments/main.js";
 
 vi.mock("coddy-remote-env", () => ({
   requireEnvironmentReload: vi.fn(),
@@ -48,6 +50,7 @@ const modules = {
   "neuraldeep-stability": neuraldeepStability,
   "hive-replay": hiveReplay,
   "notes-tasks": notesTasks,
+  "chat-comments": chatComments,
 };
 const runtimes: ExtensionRuntime[] = [];
 
