@@ -1,0 +1,341 @@
+/* Chat comments extension. Every class is prefixed with cc-; the theme colours
+   arrive as --cc-* custom properties set by main.js from coddy.theme. */
+
+.cc-toolbar,
+.cc-popover,
+.cc-chips,
+.cc-badges,
+.cc-page {
+  font: inherit;
+}
+
+/* The floating "comment" button at a selection. */
+.cc-toolbar {
+  position: fixed;
+  z-index: 9999;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 24px;
+  height: 24px;
+  box-sizing: border-box;
+  padding: 0 6px;
+  border: 1px solid var(--cc-border, #3a3f4b);
+  border-radius: 999px;
+  background: var(--cc-surface, #23262e);
+  color: var(--cc-text, #e8eaed);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  font-size: 12px;
+  line-height: 1.4;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.cc-toolbar:hover {
+  border-color: var(--cc-accent, #5b9dff);
+}
+
+.cc-toolbar[hidden] {
+  display: none;
+}
+
+.cc-toolbar--numbered {
+  border-color: var(--cc-accent, #5b9dff);
+  background: var(--cc-accent, #5b9dff);
+  color: var(--cc-bg, #16181d);
+  font-weight: 600;
+}
+
+/* Chips above the composer, one per distinct selection. */
+.cc-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.cc-chips[hidden] {
+  display: none;
+}
+
+.cc-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  border: 1px solid var(--cc-border, #3a3f4b);
+  border-radius: 999px;
+  background: var(--cc-surface, #23262e);
+  color: var(--cc-text, #e8eaed);
+  overflow: hidden;
+}
+
+.cc-chip-main {
+  min-width: 0;
+  max-width: 260px;
+  padding: 4px 8px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.cc-chip-more {
+  padding-right: 4px;
+  font-size: 11px;
+  opacity: 0.75;
+}
+
+.cc-chip-remove {
+  border: 0;
+  background: none;
+  color: var(--cc-muted, #9aa0aa);
+  font: inherit;
+  cursor: pointer;
+  padding: 2px 8px 2px 2px;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.cc-chip-remove:hover {
+  color: var(--cc-danger, #ff6b6b);
+}
+
+.cc-chip-confirm {
+  margin-right: 4px;
+  padding: 3px 9px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--cc-danger, #ff6b6b);
+  color: #fff;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+/* Number badges at the end of every commented selection. */
+.cc-badges {
+  position: fixed;
+  inset: 0;
+  z-index: 9998;
+  pointer-events: none;
+}
+
+.cc-badge {
+  position: fixed;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--cc-accent, #5b9dff);
+  color: var(--cc-bg, #16181d);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  pointer-events: auto;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+/* The editor and the group list. */
+.cc-popover {
+  position: fixed;
+  z-index: 10000;
+  display: grid;
+  gap: 8px;
+  width: min(360px, calc(100vw - 16px));
+  max-height: min(70vh, 520px);
+  overflow: auto;
+  padding: 10px;
+  border: 1px solid var(--cc-border, #3a3f4b);
+  border-radius: 12px;
+  background: var(--cc-bg, #16181d);
+  color: var(--cc-text, #e8eaed);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+  font-size: 13px;
+}
+
+.cc-quote {
+  max-height: 84px;
+  overflow: auto;
+  padding-left: 8px;
+  border-left: 2px solid var(--cc-border, #3a3f4b);
+  color: var(--cc-muted, #9aa0aa);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.cc-context {
+  color: var(--cc-muted, #9aa0aa);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.cc-input {
+  width: 100%;
+  min-height: 64px;
+  box-sizing: border-box;
+  resize: vertical;
+  padding: 8px;
+  border: 1px solid var(--cc-border, #3a3f4b);
+  border-radius: 8px;
+  background: var(--cc-surface, #23262e);
+  color: var(--cc-text, #e8eaed);
+  font: inherit;
+}
+
+.cc-input:focus {
+  outline: none;
+  border-color: var(--cc-accent, #5b9dff);
+}
+
+.cc-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.cc-btn {
+  padding: 5px 12px;
+  border: 1px solid var(--cc-border, #3a3f4b);
+  border-radius: 8px;
+  background: var(--cc-surface, #23262e);
+  color: var(--cc-text, #e8eaed);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.cc-btn:hover {
+  border-color: var(--cc-accent, #5b9dff);
+}
+
+.cc-btn-primary {
+  background: var(--cc-accent, #5b9dff);
+  border-color: var(--cc-accent, #5b9dff);
+  color: var(--cc-bg, #16181d);
+  font-weight: 600;
+}
+
+.cc-btn-danger {
+  color: var(--cc-danger, #ff6b6b);
+}
+
+.cc-group-list {
+  display: grid;
+  gap: 6px;
+  max-height: 240px;
+  overflow: auto;
+}
+
+.cc-group-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--cc-border, #3a3f4b);
+  border-radius: 8px;
+}
+
+.cc-group-body {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.cc-group-actions {
+  display: flex;
+  gap: 4px;
+  justify-self: end;
+}
+
+/* The page in the Extensions menu. */
+.cc-page {
+  display: grid;
+  gap: 12px;
+  padding: 4px;
+  color: var(--cc-text, #e8eaed);
+}
+
+.cc-page-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cc-page-row {
+  display: grid;
+  gap: 4px;
+  padding: 10px;
+  border: 1px solid var(--cc-border, #3a3f4b);
+  border-radius: 10px;
+}
+
+.cc-page-row-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cc-page-num {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--cc-accent, #5b9dff);
+  color: var(--cc-bg, #16181d);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.cc-page-actions {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.cc-page-empty {
+  color: var(--cc-muted, #9aa0aa);
+  font-size: 13px;
+}
+
+.cc-flash {
+  animation: cc-flash 1.2s ease-out;
+}
+
+@keyframes cc-flash {
+  from {
+    background: color-mix(in srgb, var(--cc-accent, #5b9dff) 35%, transparent);
+  }
+  to {
+    background: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cc-flash {
+    animation: none;
+  }
+}
+
+/* The highlight layer of the transcript. */
+::highlight(cc-comment) {
+  background-color: color-mix(in srgb, var(--cc-accent, #5b9dff) 28%, transparent);
+}
