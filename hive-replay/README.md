@@ -39,5 +39,5 @@ API 1 UI extension. It declares `ui.pages` and `sessions.normalized` in `require
 | File | Purpose |
 | --- | --- |
 | `manifest.json` | Package identity, permissions and compatibility declarations. |
-| `main.js` | The whole extension: model (beats, lifecycle, live-pool slots), layout, rendering and controls. Model helpers are exported for `test/examples.test.ts`. |
+| `main.js` | The whole extension: model (beats, lifecycle, live-pool slots), layout, rendering and controls. Model helpers are exported for `main.test.ts`. |
 | `style.css` | Panel, controls, legend and cell styling. |

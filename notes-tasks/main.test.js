@@ -2,7 +2,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { activate, dayStamp, tasks } from "../notes-tasks/main.js";
+import { activate, dayStamp, tasks } from "./main.js";
 
 // Model the directory picker over real files, including its non-exclusive create.
 function directory(path) {

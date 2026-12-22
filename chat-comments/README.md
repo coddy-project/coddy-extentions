@@ -103,7 +103,7 @@ The prompt sent to the model: the `coddy-comment` block before the user's text:
 
 ## Tests
 
-`npm test` at the repository root runs `test/chat-comments.test.ts` against the
+`npm test` at the repository root runs `chat-comments/main.test.ts` against the
 real extension runtime (jsdom) with a fake composer: a comment survives a
 reload and stays with its own chat, the comment button hides when the selection
 is dropped and stays while the editor is open, and the comments go out with the

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 126" role="img">
+  <title>Every 10 seconds → schedule.run → {&quot;ok&quot;:true}</title>
+  <rect width="760" height="126" rx="14" fill="#0c1624"/>
+  <g font-family="system-ui,sans-serif" text-anchor="middle" font-size="18" fill="#edf6ff">
+    <rect x="18" y="28" width="224" height="70" rx="10" fill="#15293d"/>
+    <text x="130" y="69">Every 10 seconds</text>
+    <text x="255" y="69" fill="#82d5fc">→</text>
+    <rect x="268" y="28" width="224" height="70" rx="10" fill="#20354b"/>
+    <text x="380" y="69">schedule.run</text>
+    <text x="505" y="69" fill="#82d5fc">→</text>
+    <rect x="518" y="28" width="224" height="70" rx="10" fill="#10453d"/>
+    <text x="630" y="69">{&quot;ok&quot;:true}</text>
+  </g>
+</svg>

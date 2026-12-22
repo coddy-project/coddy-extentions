@@ -61,7 +61,7 @@ The sprite has seven poses in one 24x12 palette: `walk`, `sit`, `groom` (4 frame
 - Manifest API 1, id `coddy-cat`, version `1.0.1`; `permissions: ["ui.page"]`, `required_features: ["ui.pages"]`; no backend, no network requests, no settings.
 - Verified against stock Coddy 1.5.18 in an isolated home via Playwright: a live `Writing the answer` turn at 1280x900 and 390x844, dark and light themes, showed `walk`, `groom`, `doze`, `look` and `sit` over real live status lines with no page errors. `wash` and `stretch` are covered by the palette/frame tests and the deterministic prototype runs. The unit tests also run under the repository's 1.4.23 host stub.
 - Live Coddy 1.5.18 route check with the fixed overlay: on `#/s/<session>` the 24x12 cat is visible during `Running a command` and inside the status text, changing `location.hash` to `#/settings/extensions` hides it (`hidden: true`), and returning to the session shows it walking again with no page errors.
-- Registered in `test/examples.test.ts` (activation plus three named tests) and in the root README example index and ZIP table.
+- Run `npm test -- coddy-cat/` from the repository root to check activation, placement, routes, sprites and timing.
 
 ## Known limitations
 

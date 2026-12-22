@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1008" height="481" viewBox="0 0 1008 481" role="img" aria-labelledby="title desc">
+  <title id="title">Viber: message flow</title>
+  <desc id="desc">Signed callbacks in; short-lived media URLs out. The callback and published media must both be reachable by Viber.</desc>
+  <defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#c5a5ff"/></marker></defs>
+  <rect width="1008" height="481" rx="16" fill="#101827"/>
+  <g font-family="system-ui, sans-serif">
+    <text x="30" y="44" fill="#c5a5ff" font-size="28" font-weight="700">Viber</text>
+    <text x="30" y="71" fill="#c6d3e6" font-size="16">Signed callbacks in; short-lived media URLs out</text>
+    <g fill="none" stroke="#c5a5ff" stroke-width="2" marker-end="url(#arrow)">
+      <path d="M 302 143 H 365"/>
+      <path d="M 640 143 H 703"/>
+      <path d="M 844 186 V 215"/>
+      <path d="M 978 143 H 991 V 379 H 981"/>
+      <path d="M 844 304 V 333"/>
+      <path d="M 706 379 H 643"/>
+    </g>
+    <g transform="translate(30 100)">
+      <rect width="272" height="86" rx="10" fill="#202c40" stroke="#4b5e78"/>
+      <text x="14" y="25" fill="#f3f6fa" font-size="16" font-weight="700">Viber callback</text>
+      <text x="14" y="48" fill="#c6d3e6" font-size="14">POST to the Coddy webhook</text>
+      <text x="14" y="69" fill="#c6d3e6" font-size="14">message_token identifies delivery</text>
+    </g>
+    <g transform="translate(368 100)">
+      <rect width="272" height="86" rx="10" fill="#202c40" stroke="#4b5e78"/>
+      <text x="14" y="25" fill="#f3f6fa" font-size="16" font-weight="700">Coddy HTTP host</text>
+      <text x="14" y="48" fill="#c6d3e6" font-size="14">Check Viber content signature</text>
+      <text x="14" y="69" fill="#c6d3e6" font-size="14">HMAC-SHA256 with bot token</text>
+    </g>
+    <g transform="translate(706 100)">
+      <rect width="272" height="86" rx="10" fill="#202c40" stroke="#4b5e78"/>
+      <text x="14" y="25" fill="#f3f6fa" font-size="16" font-weight="700">Adapter and session</text>
+      <text x="14" y="48" fill="#c6d3e6" font-size="14">Download trusted media</text>
+      <text x="14" y="69" fill="#c6d3e6" font-size="14">Deliver message or handle /stop</text>
+    </g>
+    <g transform="translate(706 218)">
+      <rect width="272" height="86" rx="10" fill="#202c40" stroke="#4b5e78"/>
+      <text x="14" y="25" fill="#f3f6fa" font-size="16" font-weight="700">Blob publication</text>
+      <text x="14" y="48" fill="#c6d3e6" font-size="14">Snapshot an outgoing file</text>
+      <text x="14" y="69" fill="#c6d3e6" font-size="14">Public URL expires in 10 minutes</text>
+    </g>
+    <g transform="translate(368 336)">
+      <rect width="272" height="86" rx="10" fill="#202c40" stroke="#4b5e78"/>
+      <text x="14" y="25" fill="#f3f6fa" font-size="16" font-weight="700">Viber downloads media</text>
+      <text x="14" y="48" fill="#c6d3e6" font-size="14">GET the temporary URL</text>
+      <text x="14" y="69" fill="#c6d3e6" font-size="14">Served from Coddy public origin</text>
+    </g>
+    <g transform="translate(706 336)">
+      <rect width="272" height="86" rx="10" fill="#202c40" stroke="#4b5e78"/>
+      <text x="14" y="25" fill="#f3f6fa" font-size="16" font-weight="700">Viber send_message</text>
+      <text x="14" y="48" fill="#c6d3e6" font-size="14">POST text, picture, or file</text>
+      <text x="14" y="69" fill="#c6d3e6" font-size="14">Includes media URL when needed</text>
+    </g>
+    <text x="30" y="457" fill="#c6d3e6" font-size="15">The callback and published media must both be reachable by Viber.</text>
+  </g>
+</svg>

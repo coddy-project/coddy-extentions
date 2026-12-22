@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1008" height="481" viewBox="0 0 1008 481" role="img" aria-labelledby="title desc">
+  <title id="title">MAX Messenger: message flow</title>
+  <desc id="desc">Persistent polling with access checks, session controls, and interactive delivery. Host policy owns admin and group access; reasoning is off by default.</desc>
+  <defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#4cc8f4"/></marker></defs>
+  <rect width="1008" height="481" rx="16" fill="#101827"/>
+  <g font-family="system-ui, sans-serif">
+    <text x="30" y="44" fill="#4cc8f4" font-size="28" font-weight="700">MAX Messenger</text>
+    <text x="30" y="71" fill="#c6d3e6" font-size="16">Persistent polling with access checks, session controls, and interactive delivery</text>
+    <g fill="none" stroke="#4cc8f4" stroke-width="2" marker-end="url(#arrow)">
+      <path d="M 302 143 H 365"/>
+      <path d="M 640 143 H 703"/>
+      <path d="M 842 186 V 215"/>
+      <path d="M 740 186 V 200 H 600 V 218"/>
+      <path d="M 842 304 V 333"/>
+      <path d="M 740 304 V 318 H 600 V 336"/>
+    </g>
+    <g transform="translate(30 100)">
+      <rect width="272" height="86" rx="10" fill="#202c40" stroke="#4b5e78"/>
+      <text x="14" y="25" fill="#f3f6fa" font-size="16" font-weight="700">MAX Bot API</text>
+      <text x="14" y="48" fill="#c6d3e6" font-size="14">GET /updates with marker</text>
+      <text x="14" y="69" fill="#c6d3e6" font-size="14">Messages, Start, card callbacks</text>
+    </g>
+    <g transform="translate(368 100)">
+      <rect width="272" height="86" rx="10" fill="#202c40" stroke="#4b5e78"/>
+      <text x="14" y="25" fill="#f3f6fa" font-size="16" font-weight="700">Extension KV</text>
+      <text x="14" y="48" fill="#c6d3e6" font-size="14">Journal pending updates</text>
+      <text x="14" y="69" fill="#c6d3e6" font-size="14">Save marker; replay after restart</text>
+    </g>
+    <g transform="translate(706 100)">
+      <rect width="272" height="86" rx="10" fill="#202c40" stroke="#4b5e78"/>
+      <text x="14" y="25" fill="#f3f6fa" font-size="16" font-weight="700">Host admission</text>
+      <text x="14" y="48" fill="#c6d3e6" font-size="14">channel.admitted</text>
+      <text x="14" y="69" fill="#c6d3e6" font-size="14">Denied: no reply</text>
+    </g>
+    <g transform="translate(706 218)">
+      <rect width="272" height="86" rx="10" fill="#202c40" stroke="#4b5e78"/>
+      <text x="14" y="25" fill="#f3f6fa" font-size="16" font-weight="700">Coddy session</text>
+      <text x="14" y="48" fill="#c6d3e6" font-size="14">Deliver text and quoted files</text>
+      <text x="14" y="69" fill="#c6d3e6" font-size="14">Or handle /stop immediately</text>
+    </g>
+    <g transform="translate(368 218)">
+      <rect width="272" height="86" rx="10" fill="#202c40" stroke="#4b5e78"/>
+      <text x="14" y="25" fill="#f3f6fa" font-size="16" font-weight="700">Commands and answers</text>
+      <text x="14" y="48" fill="#c6d3e6" font-size="14">channel.command / channel.answer</text>
+      <text x="14" y="69" fill="#c6d3e6" font-size="14">Model, resume, approvals, questions</text>
+    </g>
+    <g transform="translate(706 336)">
+      <rect width="272" height="86" rx="10" fill="#202c40" stroke="#4b5e78"/>
+      <text x="14" y="25" fill="#f3f6fa" font-size="16" font-weight="700">MAX replies</text>
+      <text x="14" y="48" fill="#c6d3e6" font-size="14">POST or PUT /messages</text>
+      <text x="14" y="69" fill="#c6d3e6" font-size="14">Typing, step cards, streamed text</text>
+    </g>
+    <g transform="translate(368 336)">
+      <rect width="272" height="86" rx="10" fill="#202c40" stroke="#4b5e78"/>
+      <text x="14" y="25" fill="#f3f6fa" font-size="16" font-weight="700">File upload</text>
+      <text x="14" y="48" fill="#c6d3e6" font-size="14">POST /uploads?type=file</text>
+      <text x="14" y="69" fill="#c6d3e6" font-size="14">Then send the attachment message</text>
+    </g>
+    <text x="30" y="457" fill="#c6d3e6" font-size="15">Host policy owns admin and group access; reasoning is off by default.</text>
+  </g>
+</svg>

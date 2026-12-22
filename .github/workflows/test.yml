@@ -73,7 +73,7 @@ jobs:
       - name: Test and package the API 4 extensions
         working-directory: coddy-extentions
         run: |
-          node --test api-v4/examples.node.mjs
+          node --test api-v4/*/*.node.mjs
           go -C api-v4 test -race ./...
           python3 api-v4/build.py
           python3 api-v4/test-packages.py

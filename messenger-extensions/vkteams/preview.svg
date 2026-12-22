@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1008" height="481" viewBox="0 0 1008 481" role="img" aria-labelledby="title desc">
+  <title id="title">VK Teams: message flow</title>
+  <desc id="desc">A Bot API event cursor and two ways to fetch incoming media. Bot API requests carry the token in the query. Missing media leaves a warning.</desc>
+  <defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#82a8ff"/></marker></defs>
+  <rect width="1008" height="481" rx="16" fill="#101827"/>
+  <g font-family="system-ui, sans-serif">
+    <text x="30" y="44" fill="#82a8ff" font-size="28" font-weight="700">VK Teams</text>
+    <text x="30" y="71" fill="#c6d3e6" font-size="16">A Bot API event cursor and two ways to fetch incoming media</text>
+    <g fill="none" stroke="#82a8ff" stroke-width="2" marker-end="url(#arrow)">
+      <path d="M 302 143 H 365"/>
+      <path d="M 640 143 H 703"/>
+      <path d="M 416 186 V 200 H 170 V 218"/>
+      <path d="M 504 186 V 215"/>
+      <path d="M 842 186 V 215"/>
+      <path d="M 978 143 H 993 V 434 H 166 V 425"/>
+    </g>
+    <g transform="translate(30 100)">
+      <rect width="272" height="86" rx="10" fill="#202c40" stroke="#4b5e78"/>
+      <text x="14" y="25" fill="#f3f6fa" font-size="16" font-weight="700">Event poll</text>
+      <text x="14" y="48" fill="#c6d3e6" font-size="14">GET /events/get</text>
+      <text x="14" y="69" fill="#c6d3e6" font-size="14">lastEventId, pollTime=25</text>
+    </g>
+    <g transform="translate(368 100)">
+      <rect width="272" height="86" rx="10" fill="#202c40" stroke="#4b5e78"/>
+      <text x="14" y="25" fill="#f3f6fa" font-size="16" font-weight="700">newMessage adapter</text>
+      <text x="14" y="48" fill="#c6d3e6" font-size="14">Unpack message parts</text>
+      <text x="14" y="69" fill="#c6d3e6" font-size="14">Reply/forward: message reference</text>
+    </g>
+    <g transform="translate(706 100)">
+      <rect width="272" height="86" rx="10" fill="#202c40" stroke="#4b5e78"/>
+      <text x="14" y="25" fill="#f3f6fa" font-size="16" font-weight="700">Coddy session</text>
+      <text x="14" y="48" fill="#c6d3e6" font-size="14">Deliver text and attachments</text>
+      <text x="14" y="69" fill="#c6d3e6" font-size="14">Or handle /stop</text>
+    </g>
+    <g transform="translate(30 218)">
+      <rect width="272" height="86" rx="10" fill="#202c40" stroke="#4b5e78"/>
+      <text x="14" y="25" fill="#f3f6fa" font-size="16" font-weight="700">File by ID</text>
+      <text x="14" y="48" fill="#c6d3e6" font-size="14">/files/download</text>
+      <text x="14" y="69" fill="#c6d3e6" font-size="14">Authenticated Bot API call</text>
+    </g>
+    <g transform="translate(368 218)">
+      <rect width="272" height="86" rx="10" fill="#202c40" stroke="#4b5e78"/>
+      <text x="14" y="25" fill="#f3f6fa" font-size="16" font-weight="700">Direct media URL</text>
+      <text x="14" y="48" fill="#c6d3e6" font-size="14">HTTPS, port 443</text>
+      <text x="14" y="69" fill="#c6d3e6" font-size="14">Exact trusted hostname</text>
+    </g>
+    <g transform="translate(706 218)">
+      <rect width="272" height="86" rx="10" fill="#202c40" stroke="#4b5e78"/>
+      <text x="14" y="25" fill="#f3f6fa" font-size="16" font-weight="700">Outgoing Bot API</text>
+      <text x="14" y="48" fill="#c6d3e6" font-size="14">sendText with request-id</text>
+      <text x="14" y="69" fill="#c6d3e6" font-size="14">sendFile, sendActions (typing)</text>
+    </g>
+    <g transform="translate(30 336)">
+      <rect width="272" height="86" rx="10" fill="#202c40" stroke="#4b5e78"/>
+      <text x="14" y="25" fill="#f3f6fa" font-size="16" font-weight="700">Extension KV</text>
+      <text x="14" y="48" fill="#c6d3e6" font-size="14">Save vkteams-last-event</text>
+      <text x="14" y="69" fill="#c6d3e6" font-size="14">Next poll resumes at saved cursor</text>
+    </g>
+    <text x="30" y="457" fill="#c6d3e6" font-size="15">Bot API requests carry the token in the query. Missing media leaves a warning.</text>
+  </g>
+</svg>

@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 330" font-family="system-ui, 'Segoe UI', sans-serif" font-size="12">
+  <defs>
+    <marker id="pd-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L8 4 L0 8 Z" fill="#5a7ca8"/>
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="778" height="328" rx="10" fill="#f6f8fb" stroke="#c4cfdd"/>
+  <text x="390" y="22" text-anchor="middle" font-size="14" font-weight="600" fill="#1f3a5f">Project Desk - projects, Code/Chat tabs and details in two slots</text>
+
+  <rect x="16" y="40" width="200" height="252" rx="8" fill="#ffffff" stroke="#7d9cc4"/>
+  <rect x="16" y="40" width="200" height="26" rx="8" fill="#2d5b8f"/>
+  <text x="116" y="57" text-anchor="middle" fill="#ffffff" font-weight="600">workspace.left - Projects</text>
+  <text x="30" y="84" fill="#33475c">search by folder or title</text>
+  <text x="30" y="102" fill="#33475c">New conversation / Open folder</text>
+  <text x="30" y="120" fill="#33475c">Pinned group, then folders</text>
+  <text x="30" y="138" fill="#33475c">recent folders without chats</text>
+  <text x="30" y="156" fill="#33475c">80 chats per page:</text>
+  <text x="30" y="172" fill="#33475c">Older / Newer conversations</text>
+  <text x="30" y="194" fill="#7a8aa0">per-folder "+" starts a chat</text>
+  <text x="30" y="212" fill="#7a8aa0">in Code or Chat mode</text>
+  <text x="30" y="236" fill="#33475c">Show / Hide details</text>
+  <text x="30" y="254" fill="#33475c">All history / Refresh / Settings</text>
+  <text x="30" y="272" fill="#33475c">Show Coddy navigation</text>
+
+  <rect x="232" y="40" width="320" height="252" rx="8" fill="#ffffff" stroke="#7d9cc4"/>
+  <rect x="232" y="40" width="320" height="26" rx="8" fill="#3a6ea5"/>
+  <text x="392" y="57" text-anchor="middle" fill="#ffffff" font-weight="600">center - host transcript and composer</text>
+  <rect x="246" y="76" width="140" height="56" rx="6" fill="#eaf1f9" stroke="#9db8d6"/>
+  <text x="316" y="98" text-anchor="middle" font-weight="600" fill="#1f3a5f">tab "code"</text>
+  <text x="316" y="116" text-anchor="middle" fill="#33475c">host tool policy</text>
+  <rect x="398" y="76" width="140" height="56" rx="6" fill="#eaf1f9" stroke="#9db8d6"/>
+  <text x="468" y="98" text-anchor="middle" font-weight="600" fill="#1f3a5f">tab "chat"</text>
+  <text x="468" y="116" text-anchor="middle" fill="#33475c">tools: [] - none</text>
+  <text x="392" y="158" text-anchor="middle" fill="#33475c">each folder re-registers both tabs</text>
+  <text x="392" y="176" text-anchor="middle" fill="#33475c">absolute-path workspaces only</text>
+  <text x="392" y="204" text-anchor="middle" fill="#7a8aa0">sessions carry workspaceTab →</text>
+  <text x="392" y="222" text-anchor="middle" fill="#7a8aa0">a chat opens in its own mode</text>
+  <rect x="246" y="240" width="292" height="40" rx="6" fill="#f1e9f7" stroke="#b39ddb"/>
+  <text x="392" y="256" text-anchor="middle" font-weight="600" fill="#4a2d7a">coddy.ui.configureNavigation</text>
+  <text x="392" y="272" text-anchor="middle" fill="#5a4590">hideRail + hideDefaultTab</text>
+
+  <rect x="568" y="40" width="196" height="252" rx="8" fill="#ffffff" stroke="#7d9cc4"/>
+  <rect x="568" y="40" width="196" height="26" rx="8" fill="#2d5b8f"/>
+  <text x="666" y="57" text-anchor="middle" fill="#ffffff" font-weight="600">workspace.right - Details</text>
+  <text x="582" y="84" fill="#33475c">folder name and branch</text>
+  <text x="582" y="102" fill="#33475c">Files / Terminal / tasks</text>
+  <text x="582" y="120" fill="#33475c">Review changes (count)</text>
+  <text x="582" y="142" fill="#33475c">Session info (collapsible):</text>
+  <text x="582" y="158" fill="#7a8aa0">updated, tags, session ID</text>
+  <text x="582" y="182" fill="#33475c">up to 100 changed files</text>
+  <text x="582" y="200" fill="#7a8aa0">click → read-only preview,</text>
+  <text x="582" y="216" fill="#7a8aa0">unsafe paths disabled</text>
+  <text x="582" y="240" fill="#33475c">toggle: Hide details</text>
+
+  <line x1="216" y1="166" x2="230" y2="166" stroke="#5a7ca8" stroke-width="1.6" marker-end="url(#pd-arrow)"/>
+  <line x1="552" y1="166" x2="566" y2="166" stroke="#5a7ca8" stroke-width="1.6" marker-end="url(#pd-arrow)"/>
+</svg>
