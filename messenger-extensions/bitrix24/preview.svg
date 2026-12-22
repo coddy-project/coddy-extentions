@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1008" height="481" viewBox="0 0 1008 481" role="img" aria-labelledby="title desc">
+  <title id="title">Bitrix24 Chat Bots v2: message flow</title>
+  <desc id="desc">Fetch-mode bot events through a credentialed portal REST URL. The webhook token belongs to the URL path; the bot token belongs to the JSON body.</desc>
+  <defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#83d7f0"/></marker></defs>
+  <rect width="1008" height="481" rx="16" fill="#101827"/>
+  <g font-family="system-ui, sans-serif">
+    <text x="30" y="44" fill="#83d7f0" font-size="28" font-weight="700">Bitrix24 Chat Bots v2</text>
+    <text x="30" y="71" fill="#c6d3e6" font-size="16">Fetch-mode bot events through a credentialed portal REST URL</text>
+    <g fill="none" stroke="#83d7f0" stroke-width="2" marker-end="url(#arrow)">
+      <path d="M 302 143 H 365"/>
+      <path d="M 640 143 H 703"/>
+      <path d="M 744 186 V 200 H 170 V 215"/>
+      <path d="M 842 186 V 215"/>
+      <path d="M 977 143 H 990 V 379 H 979"/>
+    </g>
+    <g transform="translate(30 100)">
+      <rect width="272" height="86" rx="10" fill="#202c40" stroke="#4b5e78"/>
+      <text x="14" y="25" fill="#f3f6fa" font-size="16" font-weight="700">Bitrix24 portal</text>
+      <text x="14" y="48" fill="#c6d3e6" font-size="14">POST imbot.v2.Event.get</text>
+      <text x="14" y="69" fill="#c6d3e6" font-size="14">Fetch mode; batches of up to 50</text>
+    </g>
+    <g transform="translate(368 100)">
+      <rect width="272" height="86" rx="10" fill="#202c40" stroke="#4b5e78"/>
+      <text x="14" y="25" fill="#f3f6fa" font-size="16" font-weight="700">Guest event filter</text>
+      <text x="14" y="48" fill="#c6d3e6" font-size="14">ONIMBOTV2MESSAGEADD</text>
+      <text x="14" y="69" fill="#c6d3e6" font-size="14">Exclude bot senders</text>
+    </g>
+    <g transform="translate(706 100)">
+      <rect width="272" height="86" rx="10" fill="#202c40" stroke="#4b5e78"/>
+      <text x="14" y="25" fill="#f3f6fa" font-size="16" font-weight="700">Coddy session</text>
+      <text x="14" y="48" fill="#c6d3e6" font-size="14">Deliver text by event ID</text>
+      <text x="14" y="69" fill="#c6d3e6" font-size="14">Or handle /stop</text>
+    </g>
+    <g transform="translate(30 218)">
+      <rect width="272" height="86" rx="10" fill="#202c40" stroke="#4b5e78"/>
+      <text x="14" y="25" fill="#f3f6fa" font-size="16" font-weight="700">Extension KV</text>
+      <text x="14" y="48" fill="#c6d3e6" font-size="14">Save portal nextOffset</text>
+      <text x="14" y="69" fill="#c6d3e6" font-size="14">Use offset on subsequent polls</text>
+    </g>
+    <g transform="translate(706 218)">
+      <rect width="272" height="86" rx="10" fill="#202c40" stroke="#4b5e78"/>
+      <text x="14" y="25" fill="#f3f6fa" font-size="16" font-weight="700">REST text reply</text>
+      <text x="14" y="48" fill="#c6d3e6" font-size="14">imbot.v2.Chat.Message.send</text>
+      <text x="14" y="69" fill="#c6d3e6" font-size="14">Destination: dialogId</text>
+    </g>
+    <g transform="translate(706 336)">
+      <rect width="272" height="86" rx="10" fill="#202c40" stroke="#4b5e78"/>
+      <text x="14" y="25" fill="#f3f6fa" font-size="16" font-weight="700">REST file upload</text>
+      <text x="14" y="48" fill="#c6d3e6" font-size="14">imbot.v2.File.upload</text>
+      <text x="14" y="69" fill="#c6d3e6" font-size="14">Host streams fields.content</text>
+    </g>
+    <text x="30" y="457" fill="#c6d3e6" font-size="15">The webhook token belongs to the URL path; the bot token belongs to the JSON body.</text>
+  </g>
+</svg>

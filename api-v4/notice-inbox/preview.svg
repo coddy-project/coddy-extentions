@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 280" font-family="system-ui, 'Segoe UI', sans-serif" font-size="12">
+  <defs>
+    <marker id="ni-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L8 4 L0 8 Z" fill="#5a7ca8"/>
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="778" height="278" rx="10" fill="#f6f8fb" stroke="#c4cfdd"/>
+  <text x="390" y="22" text-anchor="middle" font-size="14" font-weight="600" fill="#1f3a5f">Local notice inbox - scheduler reports into local KV storage</text>
+
+  <rect x="20" y="48" width="170" height="88" rx="8" fill="#ffffff" stroke="#7d9cc4"/>
+  <rect x="20" y="48" width="170" height="24" rx="8" fill="#2d5b8f"/>
+  <text x="105" y="64" text-anchor="middle" fill="#ffffff" font-weight="600">scheduler job</text>
+  <text x="105" y="94" text-anchor="middle" fill="#33475c">a run finishes</text>
+  <text x="105" y="112" text-anchor="middle" fill="#33475c">→ report notice</text>
+
+  <rect x="20" y="168" width="170" height="80" rx="8" fill="#eaf1f9" stroke="#9db8d6"/>
+  <text x="105" y="190" text-anchor="middle" font-weight="600" fill="#1f3a5f">config.yaml route</text>
+  <text x="30" y="210" fill="#33475c">channels."notice-inbox/local"</text>
+  <text x="30" y="228" fill="#33475c">scheduler_notices: job + user</text>
+
+  <rect x="240" y="48" width="220" height="120" rx="8" fill="#ffffff" stroke="#7d9cc4"/>
+  <rect x="240" y="48" width="220" height="24" rx="8" fill="#6a4a9e"/>
+  <text x="350" y="64" text-anchor="middle" fill="#ffffff" font-weight="600">channel "notice-inbox/local"</text>
+  <text x="350" y="94" text-anchor="middle" fill="#33475c">driver: messenger</text>
+  <text x="350" y="112" text-anchor="middle" fill="#33475c">features: notice</text>
+  <text x="350" y="136" text-anchor="middle" fill="#7a8aa0">Serve() sleeps 5 s forever;</text>
+  <text x="350" y="152" text-anchor="middle" fill="#7a8aa0">outbound only, no transport</text>
+
+  <rect x="510" y="48" width="250" height="120" rx="8" fill="#ffffff" stroke="#7d9cc4"/>
+  <rect x="510" y="48" width="250" height="24" rx="8" fill="#4a7a5c"/>
+  <text x="635" y="64" text-anchor="middle" fill="#ffffff" font-weight="600">WASM adapter (messenger SDK)</text>
+  <text x="635" y="94" text-anchor="middle" fill="#33475c">Send / Notice → c.KVPut</text>
+  <text x="635" y="112" text-anchor="middle" fill="#33475c">key = "piece-" + sha256(</text>
+  <text x="635" y="128" text-anchor="middle" fill="#33475c">&#160;&#160;conversation + \x00 + key)</text>
+  <text x="635" y="148" text-anchor="middle" fill="#7a8aa0">retries overwrite the same key</text>
+
+  <rect x="510" y="196" width="250" height="60" rx="8" fill="#eaf1f9" stroke="#9db8d6"/>
+  <text x="635" y="220" text-anchor="middle" font-weight="600" fill="#1f3a5f">extension-data/notice-inbox/</text>
+  <text x="635" y="238" text-anchor="middle" fill="#33475c">kv-global.json - plain JSON, ≤ 1 MiB</text>
+
+  <line x1="190" y1="92" x2="238" y2="92" stroke="#5a7ca8" stroke-width="1.6" marker-end="url(#ni-arrow)"/>
+  <line x1="460" y1="108" x2="508" y2="108" stroke="#5a7ca8" stroke-width="1.6" marker-end="url(#ni-arrow)"/>
+  <line x1="635" y1="168" x2="635" y2="194" stroke="#5a7ca8" stroke-width="1.6" marker-end="url(#ni-arrow)"/>
+  <line x1="190" y1="208" x2="238" y2="150" stroke="#5a7ca8" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#ni-arrow)"/>
+</svg>

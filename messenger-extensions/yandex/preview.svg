@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1008" height="363" viewBox="0 0 1008 363" role="img" aria-labelledby="title desc">
+  <title id="title">Yandex Messenger: message flow</title>
+  <desc id="desc">OAuth Bot API with a persisted next-update offset. The API calls use Authorization: OAuth. No inbound HTTPS endpoint is needed.</desc>
+  <defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#f9ae56"/></marker></defs>
+  <rect width="1008" height="363" rx="16" fill="#101827"/>
+  <g font-family="system-ui, sans-serif">
+    <text x="30" y="44" fill="#f9ae56" font-size="28" font-weight="700">Yandex Messenger</text>
+    <text x="30" y="71" fill="#c6d3e6" font-size="16">OAuth Bot API with a persisted next-update offset</text>
+    <g fill="none" stroke="#f9ae56" stroke-width="2" marker-end="url(#arrow)">
+      <path d="M 302 143 H 365"/>
+      <path d="M 640 143 H 703"/>
+      <path d="M 744 186 V 201 H 610 V 218"/>
+      <path d="M 842 186 V 215"/>
+      <path d="M 810 304 V 321 H 170 V 304"/>
+    </g>
+    <g transform="translate(30 100)">
+      <rect width="272" height="86" rx="10" fill="#202c40" stroke="#4b5e78"/>
+      <text x="14" y="25" fill="#f3f6fa" font-size="16" font-weight="700">Yandex Bot API</text>
+      <text x="14" y="48" fill="#c6d3e6" font-size="14">GET messages/getUpdates</text>
+      <text x="14" y="69" fill="#c6d3e6" font-size="14">25-second long poll</text>
+    </g>
+    <g transform="translate(368 100)">
+      <rect width="272" height="86" rx="10" fill="#202c40" stroke="#4b5e78"/>
+      <text x="14" y="25" fill="#f3f6fa" font-size="16" font-weight="700">Update adapter</text>
+      <text x="14" y="48" fill="#c6d3e6" font-size="14">Ignore robot senders</text>
+      <text x="14" y="69" fill="#c6d3e6" font-size="14">Resolve files via getFile</text>
+    </g>
+    <g transform="translate(706 100)">
+      <rect width="272" height="86" rx="10" fill="#202c40" stroke="#4b5e78"/>
+      <text x="14" y="25" fill="#f3f6fa" font-size="16" font-weight="700">Coddy session</text>
+      <text x="14" y="48" fill="#c6d3e6" font-size="14">Deliver text and quoted media</text>
+      <text x="14" y="69" fill="#c6d3e6" font-size="14">Or handle /stop</text>
+    </g>
+    <g transform="translate(368 218)">
+      <rect width="272" height="86" rx="10" fill="#202c40" stroke="#4b5e78"/>
+      <text x="14" y="25" fill="#f3f6fa" font-size="16" font-weight="700">Extension KV</text>
+      <text x="14" y="48" fill="#c6d3e6" font-size="14">Save yandex-offset</text>
+      <text x="14" y="69" fill="#c6d3e6" font-size="14">Advance to update_id + 1</text>
+    </g>
+    <g transform="translate(706 218)">
+      <rect width="272" height="86" rx="10" fill="#202c40" stroke="#4b5e78"/>
+      <text x="14" y="25" fill="#f3f6fa" font-size="16" font-weight="700">Reply adapter</text>
+      <text x="14" y="48" fill="#c6d3e6" font-size="14">sendText: payload_id</text>
+      <text x="14" y="69" fill="#c6d3e6" font-size="14">sendFile: multipart document</text>
+    </g>
+    <g transform="translate(30 218)">
+      <rect width="272" height="86" rx="10" fill="#202c40" stroke="#4b5e78"/>
+      <text x="14" y="25" fill="#f3f6fa" font-size="16" font-weight="700">Yandex chat</text>
+      <text x="14" y="48" fill="#c6d3e6" font-size="14">Text and files</text>
+      <text x="14" y="69" fill="#c6d3e6" font-size="14">sendTyping while active</text>
+    </g>
+    <text x="30" y="339" fill="#c6d3e6" font-size="15">The API calls use Authorization: OAuth. No inbound HTTPS endpoint is needed.</text>
+  </g>
+</svg>

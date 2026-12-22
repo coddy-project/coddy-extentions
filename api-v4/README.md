@@ -13,6 +13,8 @@ python api-v4/build.py
 
 Open `build/extensions-v4` or unzip `build/coddy-v4-examples.zip`. Install one inner ZIP at a time in Settings > Extensions. Check permissions before enabling it.
 
+Each package has its own guide and preview: [Workbench](https://github.com/coddy-project/coddy-extentions/blob/main/api-v4/workbench/README.md), [Workspace Tabs](https://github.com/coddy-project/coddy-extentions/blob/main/api-v4/workspace-tabs/README.md), [FoxxyCode API](https://github.com/coddy-project/coddy-extentions/blob/main/api-v4/foxxycode-api/README.md), [Review Desk](https://github.com/coddy-project/coddy-extentions/blob/main/api-v4/review-desk/README.md), [Provider Studio](https://github.com/coddy-project/coddy-extentions/blob/main/api-v4/provider-studio/README.md), [Foxxy Context Optimizer](https://github.com/coddy-project/coddy-extentions/blob/main/api-v4/foxxy-context-optimizer/README.md), [Project Desk](https://github.com/coddy-project/coddy-extentions/blob/main/api-v4/project-desk/README.md), [Policy Lab](https://github.com/coddy-project/coddy-extentions/blob/main/api-v4/policy-lab/README.md), [Editor Review](https://github.com/coddy-project/coddy-extentions/blob/main/api-v4/editor-review/README.md), and [Notice Inbox](https://github.com/coddy-project/coddy-extentions/blob/main/api-v4/notice-inbox/README.md).
+
 ## Studio
 
 For a separate product, review `product.json` and run `coddy product install /absolute/path/to/product.json`, then `coddy product run studio-v4 serve`. This explicitly enables the four packages under `extensions/`. The generated profile pins their SHA-256 digests, requires compatible versions and loads FoxxyCode API before Review Desk. Configure a provider in the product's own home.
@@ -86,7 +88,7 @@ Run the job and inspect `CODDY_HOME/extension-data/notice-inbox/kv-global.json`.
 From the root of `coddy-extentions`, run the following after building.
 
 ```sh
-node --test api-v4/examples.node.mjs
+node --test api-v4/*/*.node.mjs
 go -C api-v4 test ./...
 python api-v4/test-packages.py
 ```

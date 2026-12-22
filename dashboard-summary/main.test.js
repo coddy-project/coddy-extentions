@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { activate } from "../dashboard-summary/main.js";
+import { activate } from "./main.js";
 
 function setup() {
   let listener;

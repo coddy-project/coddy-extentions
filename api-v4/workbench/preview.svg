@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 300" font-family="system-ui, 'Segoe UI', sans-serif" font-size="12">
+  <defs>
+    <marker id="wb-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L8 4 L0 8 Z" fill="#5a7ca8"/>
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="758" height="298" rx="10" fill="#f6f8fb" stroke="#c4cfdd"/>
+  <text x="380" y="22" text-anchor="middle" font-size="14" font-weight="600" fill="#1f3a5f">Project workbench - UI slot map (registerSlot)</text>
+
+  <rect x="16" y="40" width="176" height="244" rx="8" fill="#ffffff" stroke="#7d9cc4"/>
+  <rect x="16" y="40" width="176" height="26" rx="8" fill="#2d5b8f"/>
+  <text x="104" y="57" text-anchor="middle" fill="#ffffff" font-weight="600">workspace.left</text>
+  <rect x="26" y="74" width="156" height="90" rx="6" fill="#eaf1f9" stroke="#9db8d6"/>
+  <text x="104" y="90" text-anchor="middle" font-weight="600" fill="#1f3a5f">Projects (256px)</text>
+  <text x="34" y="108" fill="#33475c">New session / Search / Pick</text>
+  <text x="34" y="124" fill="#33475c">Pinned + folders + sessions</text>
+  <text x="34" y="140" fill="#33475c">Refresh / Settings</text>
+  <text x="34" y="156" fill="#7a8aa0">coddy.sessions.list(100)</text>
+
+  <rect x="208" y="40" width="344" height="244" rx="8" fill="#ffffff" stroke="#7d9cc4"/>
+  <rect x="208" y="40" width="344" height="26" rx="8" fill="#3a6ea5"/>
+  <text x="380" y="57" text-anchor="middle" fill="#ffffff" font-weight="600">center - transcript and composer (host)</text>
+  <rect x="218" y="74" width="324" height="36" rx="6" fill="#eaf1f9" stroke="#9db8d6"/>
+  <text x="380" y="89" text-anchor="middle" font-weight="600" fill="#1f3a5f">home.welcome - Welcome</text>
+  <text x="380" y="103" text-anchor="middle" fill="#33475c">"What are we working on?"</text>
+  <rect x="218" y="118" width="324" height="66" rx="6" fill="#f4f7fb" stroke="#c4cfdd" stroke-dasharray="4 3"/>
+  <text x="380" y="145" text-anchor="middle" fill="#7a8aa0">conversation (rendered by Coddy)</text>
+  <rect x="218" y="192" width="324" height="36" rx="6" fill="#eaf1f9" stroke="#9db8d6"/>
+  <text x="380" y="207" text-anchor="middle" font-weight="600" fill="#1f3a5f">composer.before - Activity</text>
+  <text x="380" y="221" text-anchor="middle" fill="#33475c">Running tasks button while tasks run</text>
+  <rect x="218" y="236" width="324" height="36" rx="6" fill="#eaf1f9" stroke="#9db8d6"/>
+  <text x="380" y="251" text-anchor="middle" font-weight="600" fill="#1f3a5f">chat.after - Working copy</text>
+  <text x="380" y="265" text-anchor="middle" fill="#33475c">Review working copy when files changed</text>
+
+  <rect x="568" y="40" width="176" height="244" rx="8" fill="#ffffff" stroke="#7d9cc4"/>
+  <rect x="568" y="40" width="176" height="26" rx="8" fill="#2d5b8f"/>
+  <text x="656" y="57" text-anchor="middle" fill="#ffffff" font-weight="600">workspace.right</text>
+  <rect x="578" y="74" width="156" height="62" rx="6" fill="#eaf1f9" stroke="#9db8d6"/>
+  <text x="656" y="90" text-anchor="middle" font-weight="600" fill="#1f3a5f">Workspace</text>
+  <text x="586" y="106" fill="#33475c">folder / branch / Files</text>
+  <text x="586" y="122" fill="#33475c">Terminal / tasks / changes</text>
+  <rect x="578" y="142" width="156" height="52" rx="6" fill="#eaf1f9" stroke="#9db8d6"/>
+  <text x="656" y="158" text-anchor="middle" font-weight="600" fill="#1f3a5f">Changes</text>
+  <text x="586" y="174" fill="#33475c">ctx.changes list + counts</text>
+  <rect x="578" y="200" width="156" height="52" rx="6" fill="#eaf1f9" stroke="#9db8d6"/>
+  <text x="656" y="216" text-anchor="middle" font-weight="600" fill="#1f3a5f">Preview (490px)</text>
+  <text x="586" y="232" fill="#33475c">file view, own session only</text>
+</svg>

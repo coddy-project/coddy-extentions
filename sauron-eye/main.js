@@ -164,7 +164,7 @@ const SPOT_BEAM_GAP = 2;
 const SPOT_COLOR = "rgba(255, 231, 160, 0.62)";
 const SPOT_EDGE_COLOR = "rgba(255, 209, 110, 0.34)";
 
-/* ---------- pure helpers (exported for test/examples.test.ts) ---------- */
+/* ---------- pure helpers (exported for main.test.ts) ---------- */
 
 /** Groups the client rects of a row's text nodes into one rect per rendered
  *  line, sorted top to bottom. Rects whose vertical centres sit within

@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1008" height="363" viewBox="0 0 1008 363" role="img" aria-labelledby="title desc">
+  <title id="title">eXpress Bot API and BotX API: message flow</title>
+  <desc id="desc">Native callback and reply path without an express-botx relay. One shared secret verifies incoming callbacks and signs token requests. Outgoing file limit: 2 MiB.</desc>
+  <defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#76dcca"/></marker></defs>
+  <rect width="1008" height="363" rx="16" fill="#101827"/>
+  <g font-family="system-ui, sans-serif">
+    <text x="30" y="44" fill="#76dcca" font-size="28" font-weight="700">eXpress Bot API and BotX API</text>
+    <text x="30" y="71" fill="#c6d3e6" font-size="16">Native callback and reply path without an express-botx relay</text>
+    <g fill="none" stroke="#76dcca" stroke-width="2" marker-end="url(#arrow)">
+      <path d="M 302 143 H 365"/>
+      <path d="M 640 143 H 703"/>
+      <path d="M 842 186 V 215"/>
+      <path d="M 302 261 H 365"/>
+      <path d="M 640 261 H 703"/>
+    </g>
+    <g transform="translate(30 100)">
+      <rect width="272" height="86" rx="10" fill="#202c40" stroke="#4b5e78"/>
+      <text x="14" y="25" fill="#f3f6fa" font-size="16" font-weight="700">eXpress callback</text>
+      <text x="14" y="48" fill="#c6d3e6" font-size="14">POST to the Coddy webhook</text>
+      <text x="14" y="69" fill="#c6d3e6" font-size="14">Authorization carries a JWT</text>
+    </g>
+    <g transform="translate(368 100)">
+      <rect width="272" height="86" rx="10" fill="#202c40" stroke="#4b5e78"/>
+      <text x="14" y="25" fill="#f3f6fa" font-size="16" font-weight="700">Coddy HTTP host</text>
+      <text x="14" y="48" fill="#c6d3e6" font-size="14">Verify HS256 and bot audience</text>
+      <text x="14" y="69" fill="#c6d3e6" font-size="14">Pass verified callback to guest</text>
+    </g>
+    <g transform="translate(706 100)">
+      <rect width="272" height="86" rx="10" fill="#202c40" stroke="#4b5e78"/>
+      <text x="14" y="25" fill="#f3f6fa" font-size="16" font-weight="700">Adapter and session</text>
+      <text x="14" y="48" fill="#c6d3e6" font-size="14">Deliver callback text and blobs</text>
+      <text x="14" y="69" fill="#c6d3e6" font-size="14">Or handle /stop by sync_id</text>
+    </g>
+    <g transform="translate(30 218)">
+      <rect width="272" height="86" rx="10" fill="#202c40" stroke="#4b5e78"/>
+      <text x="14" y="25" fill="#f3f6fa" font-size="16" font-weight="700">BotX token endpoint</text>
+      <text x="14" y="48" fill="#c6d3e6" font-size="14">GET /api/v2/botx/bots/…/token</text>
+      <text x="14" y="69" fill="#c6d3e6" font-size="14">Sign bot ID through the host</text>
+    </g>
+    <g transform="translate(368 218)">
+      <rect width="272" height="86" rx="10" fill="#202c40" stroke="#4b5e78"/>
+      <text x="14" y="25" fill="#f3f6fa" font-size="16" font-weight="700">Credential cache</text>
+      <text x="14" y="48" fill="#c6d3e6" font-size="14">BotX token in extension KV</text>
+      <text x="14" y="69" fill="#c6d3e6" font-size="14">Refresh on auth rejection</text>
+    </g>
+    <g transform="translate(706 218)">
+      <rect width="272" height="86" rx="10" fill="#202c40" stroke="#4b5e78"/>
+      <text x="14" y="25" fill="#f3f6fa" font-size="16" font-weight="700">BotX direct notification</text>
+      <text x="14" y="48" fill="#c6d3e6" font-size="14">POST /api/v4/botx/</text>
+      <text x="14" y="69" fill="#c6d3e6" font-size="14">notifications/direct; files as data URIs</text>
+    </g>
+    <text x="30" y="339" fill="#c6d3e6" font-size="15">One shared secret verifies incoming callbacks and signs token requests. Outgoing file limit: 2 MiB.</text>
+  </g>
+</svg>

@@ -1416,7 +1416,7 @@ function renderStage(element, coddy, t, model, rootName, ctl) {
   }
 }
 
-// Pure model exports for the repository tests (test/examples.test.ts);
+// Pure model exports for the repository tests (main.test.ts);
 // harmless in the browser.
 export { buildModel, layoutHive, snapshot, isDroneTask, isPlannedTask };
 export { HIVE_LIVE_CAPACITY, HIVE_DONE_CELL, HIVE_SLOT_CELLS, HIVE_FOLD_GRACE_BEATS, HIVE_REVEAL_LOOKAHEAD_BEATS };

@@ -118,6 +118,6 @@ API 1 UI extension (`1.0.0`). It declares the `ui.pages` feature and the `ui.pag
 | File | Purpose |
 | --- | --- |
 | `manifest.json` | Package identity, permission and compatibility declarations. |
-| `main.js` | The extension: the pure pixel frame builder `pixelEye` with its palette, the spotlight helpers (`isActivityRowId`, `isLiveToolStatus`, `activityRayRows`, `spotlightSweep`, `spotlightPoint`, `rayCells`, `dartSweep`, `dartLook`), the cursor builder `cursorPixels`, line, state, gaze and placement helpers exported for `test/examples.test.ts`, the overlay mount, the measurement loop and the two canvas painters. |
+| `main.js` | The extension: the pure pixel frame builder `pixelEye` with its palette, the spotlight helpers (`isActivityRowId`, `isLiveToolStatus`, `activityRayRows`, `spotlightSweep`, `spotlightPoint`, `rayCells`, `dartSweep`, `dartLook`), the cursor builder `cursorPixels`, line, state, gaze and placement helpers exported for `main.test.ts`, the overlay mount, the measurement loop and the two canvas painters. |
 | `style.css` | The eye box and the window-sized ray sheet: pixelated canvases, per-`data-state` drop-shadow glow, hover bob and the reduced-motion override. |
 | `screenshots/` | The demo GIF and the captures the README embeds; never part of the ZIP. |

@@ -1,10 +1,12 @@
-import { afterEach, expect, test, vi } from "vitest";
+/// <reference types="vitest/jsdom" />
+import { activate as activatePackage } from "../test/runtime";
+import { beforeEach, afterEach, expect, test, vi } from "vitest";
 import { createHash, webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { ExtensionRuntime, type ExtensionEntry } from "coddy-runtime";
-import { composerBridge } from "../../coddy-agent/external/ui/src/ui/extensions/composerBridge";
+import { composerBridge } from "coddy-composer-bridge";
 // @ts-expect-error - JavaScript example, no generated declaration module
-import * as chatComments from "../chat-comments/main.js";
+import * as chatComments from "./main.js";
 
 const ID = "chat-comments";
 const KEY = "coddy.chat-comments.v1:";
@@ -22,6 +24,17 @@ function entry(): ExtensionEntry {
     enabled: true,
   } as ExtensionEntry;
 }
+
+beforeEach(() => {
+  // Node 26 can shadow jsdom's storage with an unavailable global.
+  vi.stubGlobal("localStorage", jsdom.window.localStorage);
+  // jsdom has no layout engine. Supply a visible line for comment badges.
+  const line = new DOMRect(10, 10, 120, 20);
+  Object.assign(Range.prototype, {
+    getClientRects: () => [line],
+    getBoundingClientRect: () => line,
+  });
+});
 
 function stack(posted?: string[]) {
   vi.stubGlobal("crypto", webcrypto);
@@ -154,7 +167,7 @@ afterEach(() => {
   for (const runtime of runtimes.splice(0)) runtime.stop();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
-  localStorage.clear();
+  jsdom.window.localStorage.clear();
   document.body.innerHTML = "";
   document.head.innerHTML = "";
   window.location.hash = "";
@@ -314,4 +327,8 @@ test("comments are sent with the prompt on send, never into the field", async ()
   expect(posted[1]).toContain("Ещё один комментарий");
   expect(posted[1]).toContain("Второй вопрос");
   await vi.waitFor(() => expect(stored("sess_a")).toHaveLength(0));
+});
+
+test("chat-comments activates with its shipped manifest", async () => {
+  await activatePackage("chat-comments");
 });
