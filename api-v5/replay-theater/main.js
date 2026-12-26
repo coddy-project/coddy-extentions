@@ -1,18 +1,24 @@
 export function activate({ ui, views }) {
   views.register("main", () => {
-    let pending = [],
+    let activeTurn = null,
+      incomplete = false,
+      pending = [],
       edits = [],
       index = 0;
     return {
-      onEvent({ type, data }) {
-        if (type === "turn.started") pending = [];
-        if (type === "file.editApplied") {
+      onEvent({ type, data, turnId }) {
+        if (type === "turn.started") {
+          activeTurn = turnId;
+          pending = [];
+        } else if (type === "file.editApplied" && turnId === activeTurn) {
           pending.push(data);
           if (pending.length > 128) pending.shift();
-        }
-        if (type === "turn.completed") {
-          edits = pending;
+        } else if (type === "turn.completed") {
+          incomplete = turnId !== activeTurn;
+          edits = incomplete ? [] : pending;
           index = 0;
+          pending = [];
+          activeTurn = null;
         }
       },
       onInput({ id }) {
@@ -22,6 +28,7 @@ export function activate({ ui, views }) {
         );
       },
       render() {
+        if (incomplete) return ui.Text("Edit history incomplete. Waiting for the next turn.");
         const edit = edits[index];
         if (!edit) return ui.Text("Waiting for a completed turn with edits");
         return ui.Column([

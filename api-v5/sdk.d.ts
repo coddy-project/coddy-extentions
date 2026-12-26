@@ -9,6 +9,7 @@ export type Drawing = {
   regions?: {
     id: string;
     label: string;
+    /** Optional CLI shortcut. Use one printable Unicode code point, e.g. 'я'. */
     key?: string;
     rect: [number, number, number, number];
   }[];

@@ -869,6 +869,25 @@
         "views": {
           "type": "object",
           "additionalProperties": false,
+          "allOf": [
+            {
+              "if": {"required": ["surfaces"], "properties": {"surfaces": {"items": {"const": "cli"}}}},
+              "then": {"properties": {
+                  "panels": {"items": {"$ref": "#/$defs/onlyCli"}},
+                  "recommendations": {"items": {"$ref": "#/$defs/onlyCli"}},
+                  "renderers": {"items": {"$ref": "#/$defs/onlyCli"}}
+                }}
+            },
+            {
+              "if": {"required": ["surfaces"], "properties": {"surfaces": {"items": {"const": "web"}}}},
+              "then": {"properties": {
+                  "panels": {"items": {"$ref": "#/$defs/onlyWeb"}},
+                  "recommendations": {"items": {"$ref": "#/$defs/onlyWeb"}},
+                  "renderers": {"items": {"$ref": "#/$defs/onlyWeb"}}
+                }}
+            }
+          ],
+          "$ref": "#/$defs/contributionLimit",
           "anyOf": [{"required": ["panels"]}, {"required": ["recommendations"]}],
           "if": {
             "required": ["panels"],
@@ -890,6 +909,34 @@
                 "$ref": "#/$defs/viewTarget",
                 "unevaluatedProperties": false,
                 "required": ["placement", "renderer"],
+                "allOf": [
+                  {
+                    "if": {"required": ["events"], "properties": {"events": {"contains": {"enum": ["usage.changed"]}}}},
+                    "then": {"required": ["renderer"], "properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "usage.read"}}}}}}
+                  },
+                  {
+                    "if": {"required": ["events"], "properties": {"events": {"contains": {"enum": ["file.editApplied"]}}}},
+                    "then": {"required": ["renderer"], "properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "changes.read"}}}}}}
+                  },
+                  {
+                    "if": {"required": ["events"], "properties": {"events": {"contains": {"enum": ["agent.spawned", "agent.completed", "agent.failed"]}}}},
+                    "then": {"required": ["renderer"], "properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "agents.read"}}}}}}
+                  },
+                  {
+                    "if": {
+                      "required": ["events"],
+                      "properties": {"events": {"contains": {"enum": [
+                              "tool.started",
+                              "tool.completed",
+                              "tool.failed",
+                              "tool.cancelled",
+                              "permission.requested",
+                              "permission.resolved"
+                            ]}}}
+                    },
+                    "then": {"required": ["renderer"], "properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "activity.read"}}}}}}
+                  }
+                ],
                 "properties": {
                   "placement": {"enum": ["left", "right", "abovePrompt", "belowPrompt", "spinner", "footer", "chat.after", "afterTurn", "overlay"]},
                   "fallback": {"enum": ["inline", "overlay"]},
@@ -947,7 +994,15 @@
           }
         }
       },
-      "allOf": [{"$ref": "#/oneOf/2/allOf/0"}]
+      "allOf": [
+        {
+          "$ref": "#/oneOf/2/allOf/0"
+        },
+        {
+          "if": {"required": ["views"]},
+          "then": {"$ref": "#/$defs/viewPermissions"}
+        }
+      ]
     }
   ],
   "$defs": {
@@ -956,7 +1011,144 @@
       "type": "array", "minItems": 1, "uniqueItems": true,
       "items": {"enum": ["web", "cli"]}
     },
+    "onlyCli": {"properties": {
+        "surfaces": {"items": {"const": "cli"}},
+        "default_surfaces": {"items": {"const": "cli"}},
+        "renderer": {"properties": {"surfaces": {"items": {"const": "cli"}}}}
+      }},
+    "onlyWeb": {"properties": {
+        "surfaces": {"items": {"const": "web"}},
+        "default_surfaces": {"items": {"const": "web"}},
+        "renderer": {"properties": {"surfaces": {"items": {"const": "web"}}}}
+      }},
+    "contributionLimit": {
+      "$comment": "JSON Schema has no sum of array lengths. For mixed panels and recommendations, allow every split of the 32 slots.",
+      "if": {"required": ["panels", "recommendations"]},
+      "then": {"anyOf": [
+        {"properties": {"panels": {"maxItems": 1}, "recommendations": {"maxItems": 31}}},
+        {"properties": {"panels": {"maxItems": 2}, "recommendations": {"maxItems": 30}}},
+        {"properties": {"panels": {"maxItems": 3}, "recommendations": {"maxItems": 29}}},
+        {"properties": {"panels": {"maxItems": 4}, "recommendations": {"maxItems": 28}}},
+        {"properties": {"panels": {"maxItems": 5}, "recommendations": {"maxItems": 27}}},
+        {"properties": {"panels": {"maxItems": 6}, "recommendations": {"maxItems": 26}}},
+        {"properties": {"panels": {"maxItems": 7}, "recommendations": {"maxItems": 25}}},
+        {"properties": {"panels": {"maxItems": 8}, "recommendations": {"maxItems": 24}}},
+        {"properties": {"panels": {"maxItems": 9}, "recommendations": {"maxItems": 23}}},
+        {"properties": {"panels": {"maxItems": 10}, "recommendations": {"maxItems": 22}}},
+        {"properties": {"panels": {"maxItems": 11}, "recommendations": {"maxItems": 21}}},
+        {"properties": {"panels": {"maxItems": 12}, "recommendations": {"maxItems": 20}}},
+        {"properties": {"panels": {"maxItems": 13}, "recommendations": {"maxItems": 19}}},
+        {"properties": {"panels": {"maxItems": 14}, "recommendations": {"maxItems": 18}}},
+        {"properties": {"panels": {"maxItems": 15}, "recommendations": {"maxItems": 17}}},
+        {"properties": {"panels": {"maxItems": 16}, "recommendations": {"maxItems": 16}}},
+        {"properties": {"panels": {"maxItems": 17}, "recommendations": {"maxItems": 15}}},
+        {"properties": {"panels": {"maxItems": 18}, "recommendations": {"maxItems": 14}}},
+        {"properties": {"panels": {"maxItems": 19}, "recommendations": {"maxItems": 13}}},
+        {"properties": {"panels": {"maxItems": 20}, "recommendations": {"maxItems": 12}}},
+        {"properties": {"panels": {"maxItems": 21}, "recommendations": {"maxItems": 11}}},
+        {"properties": {"panels": {"maxItems": 22}, "recommendations": {"maxItems": 10}}},
+        {"properties": {"panels": {"maxItems": 23}, "recommendations": {"maxItems": 9}}},
+        {"properties": {"panels": {"maxItems": 24}, "recommendations": {"maxItems": 8}}},
+        {"properties": {"panels": {"maxItems": 25}, "recommendations": {"maxItems": 7}}},
+        {"properties": {"panels": {"maxItems": 26}, "recommendations": {"maxItems": 6}}},
+        {"properties": {"panels": {"maxItems": 27}, "recommendations": {"maxItems": 5}}},
+        {"properties": {"panels": {"maxItems": 28}, "recommendations": {"maxItems": 4}}},
+        {"properties": {"panels": {"maxItems": 29}, "recommendations": {"maxItems": 3}}},
+        {"properties": {"panels": {"maxItems": 30}, "recommendations": {"maxItems": 2}}},
+        {"properties": {"panels": {"maxItems": 31}, "recommendations": {"maxItems": 1}}}
+      ]}
+    },
+    "viewPermissions": {
+      "allOf": [
+        {
+          "if": {"properties": {"views": {"required": ["panels"]}}},
+          "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "views.render"}}}}
+        },
+        {
+          "if": {"properties": {"views": {"required": ["panels"], "properties": {"panels": {"contains": {"required": ["command"]}}}}}},
+          "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "views.commands"}}}}
+        },
+        {
+          "if": {"properties": {"views": {"required": ["recommendations"]}}},
+          "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "views.recommend"}}}}
+        },
+        {
+          "if": {"properties": {"views": {
+                "required": ["recommendations"],
+                "properties": {"recommendations": {"contains": {"required": ["when"], "properties": {"when": {"required": ["hasChanges"]}}}}}
+              }}},
+          "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "changes.read"}}}}
+        },
+        {
+          "if": {"properties": {"views": {"anyOf": [
+            {"required": ["panels"], "properties": {"panels": {"contains": {"required": ["renderer"], "properties": {"renderer": {"required": ["kind"], "properties": {"kind": {"const": "wasm"}}}}}}}},
+            {"required": ["renderers"], "properties": {"renderers": {"minItems": 1}}},
+            {"required": ["recommendations"], "properties": {"recommendations": {"contains": {"required": ["predicate"], "properties": {"predicate": {"required": ["kind"], "properties": {"kind": {"const": "wasm"}}}}}}}}
+          ]}}},
+          "then": {"required": ["backend"]}
+        },
+        {
+          "if": {"properties": {"views": {"anyOf": [
+            {"required": ["panels"], "properties": {"panels": {"contains": {"required": ["renderer"], "properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "usage.read"}}}}}}}}},
+            {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "usage.read"}}}}}}}
+          ]}}},
+          "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "usage.read"}}}}
+        },
+        {
+          "if": {"properties": {"views": {"anyOf": [
+            {"required": ["panels"], "properties": {"panels": {"contains": {"required": ["renderer"], "properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "changes.read"}}}}}}}}},
+            {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "changes.read"}}}}}}}
+          ]}}},
+          "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "changes.read"}}}}
+        },
+        {
+          "if": {"properties": {"views": {"anyOf": [
+            {"required": ["panels"], "properties": {"panels": {"contains": {"required": ["renderer"], "properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "agents.read"}}}}}}}}},
+            {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "agents.read"}}}}}}}
+          ]}}},
+          "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "agents.read"}}}}
+        },
+        {
+          "if": {"properties": {"views": {"anyOf": [
+            {"required": ["panels"], "properties": {"panels": {"contains": {"required": ["renderer"], "properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "activity.read"}}}}}}}}},
+            {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "activity.read"}}}}}}}
+          ]}}},
+          "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "activity.read"}}}}
+        },
+        {
+          "if": {"properties": {"views": {"anyOf": [
+            {"required": ["panels"], "properties": {"panels": {"contains": {"required": ["renderer"], "properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "workspace.read"}}}}}}}}},
+            {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "workspace.read"}}}}}}}
+          ]}}},
+          "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "workspace.read"}}}}
+        },
+        {
+          "if": {"properties": {"views": {"anyOf": [
+            {"required": ["panels"], "properties": {"panels": {"contains": {"required": ["renderer"], "properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "kv"}}}}}}}}},
+            {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "kv"}}}}}}}
+          ]}}},
+          "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "kv"}}}}
+        },
+        {
+          "if": {"properties": {"views": {"anyOf": [
+            {"required": ["panels"], "properties": {"panels": {"contains": {"required": ["renderer"], "properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "views.draft"}}}}}}}}},
+            {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "views.draft"}}}}}}}
+          ]}}},
+          "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "views.draft"}}}}
+        }
+      ]
+    },
     "viewTarget": {
+      "allOf": [
+        {
+          "if": {"required": ["surfaces"], "properties": {"surfaces": {"items": {"const": "cli"}}}},
+          "then": {"properties": {"default_surfaces": {"items": {"const": "cli"}}}}
+        },
+        {
+          "if": {"required": ["surfaces"], "properties": {"surfaces": {"items": {"const": "web"}}}},
+          "then": {"properties": {"default_surfaces": {"items": {"const": "web"}}}}
+        }
+      ],
       "type": "object", "required": ["id", "title"],
       "properties": {
         "id": {"$ref": "#/oneOf/3/properties/id"},
