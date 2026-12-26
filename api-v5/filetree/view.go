@@ -26,6 +26,7 @@ func respond(operation string, p payload) obj {
 	case "view.input":
 		switch p.Input.ID {
 		case "close":
+			result["state"] = ""
 			result["directory"] = p.Directory
 		case "up":
 			result["directory"] = path.Dir("/" + p.Directory)[1:]
@@ -40,7 +41,7 @@ func respond(operation string, p payload) obj {
 			result["state"] = p.Input.RowKey
 		}
 	case "view.render":
-		if p.Preview != "" {
+		if p.State != "" && !strings.HasSuffix(p.State, "/") {
 			result["view"] = obj{"type": "column", "children": []obj{
 				{"type": "button", "label": "Back", "action": "close"},
 				{"type": "text", "text": p.State},

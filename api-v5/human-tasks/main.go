@@ -31,15 +31,22 @@ func pack(v any) uint64 {
 
 type obj = map[string]any
 
-func tasks(op string, titles []string) ([]string, bool) {
-	req := pack(obj{"operation": op, "data": obj{"key": "view", "scope": "session", "value": titles}})
-	res := hostCall(uint32(req), uint32(req>>32))
-	var envelope struct {
-		Data  struct{ Value []string }
-		Error any
+type result struct {
+	Data struct {
+		Value        []string
+		Version      string
+		OK, Conflict bool
 	}
+	Error any
+}
+
+func tasks(op string, data obj) (result, bool) {
+	data["key"], data["scope"] = "view", "session"
+	req := pack(obj{"operation": op, "data": data})
+	res := hostCall(uint32(req), uint32(req>>32))
+	var envelope result
 	ok := json.Unmarshal(pins[uint32(res)], &envelope) == nil && envelope.Error == nil
-	return envelope.Data.Value, ok
+	return envelope, ok
 }
 
 //go:wasmexport coddy_invoke
@@ -55,27 +62,46 @@ func invoke(ptr, size uint32) uint64 {
 		return pack(fail)
 	}
 	title := strings.TrimSpace(r.Payload.Arguments.Title)
-	list, ok := tasks("kv.get", nil)
-	if !ok {
+	tool := r.Payload.Tool
+	if tool != "human_tasks_list" && tool != "human_tasks_assign" && tool != "human_tasks_withdraw" {
 		return pack(fail)
 	}
-	if r.Payload.Tool != "human_tasks_list" {
-		if title == "" || len(title) > 180 || strings.ContainsFunc(title, func(r rune) bool { return unicode.IsControl(r) || unicode.In(r, unicode.Bidi_Control) }) {
+	if tool != "human_tasks_list" && (title == "" || len(title) > 180 || strings.ContainsFunc(title, func(r rune) bool { return unicode.IsControl(r) || unicode.In(r, unicode.Bidi_Control) })) {
+		return pack(fail)
+	}
+	for range 8 {
+		snapshot, ok := tasks("kv.get", obj{"versioned": true})
+		if !ok {
 			return pack(fail)
 		}
+		list := snapshot.Data.Value
 		index := slices.Index(list, title)
-		if r.Payload.Tool == "human_tasks_assign" && index < 0 {
+		switch {
+		case tool == "human_tasks_assign" && index < 0:
 			if len(list) >= 5 {
 				return pack(fail)
 			}
 			list = append(list, title)
-		} else if r.Payload.Tool == "human_tasks_withdraw" && index >= 0 {
+		case tool == "human_tasks_withdraw" && index >= 0:
 			list = slices.Delete(list, index, index+1)
+		default:
+			return pack(obj{"content": "Open tasks: " + strings.Join(list, ", ")})
 		}
-		if _, ok = tasks("kv.put", list); !ok {
+		if snapshot.Data.Version == "" {
 			return pack(fail)
 		}
+		write, ok := tasks("kv.put", obj{"value": list, "if_match": snapshot.Data.Version})
+		if !ok {
+			return pack(fail)
+		}
+		if write.Data.Conflict {
+			continue
+		}
+		if !write.Data.OK {
+			return pack(fail)
+		}
+		return pack(obj{"content": "Open tasks: " + strings.Join(list, ", ")})
 	}
-	return pack(obj{"content": "Open tasks: " + strings.Join(list, ", ")})
+	return pack(fail)
 }
 func main() {}

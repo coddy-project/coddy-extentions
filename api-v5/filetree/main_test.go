@@ -25,3 +25,18 @@ func TestVisibleRange(t *testing.T) {
 		t.Fatal(rows)
 	}
 }
+
+func TestEmptyFileAndBack(t *testing.T) {
+	var p payload
+	p.Input.ID, p.Input.RowKey = "select", "empty.md"
+	p.State = respond("view.input", p)["state"].(string)
+	children := respond("view.render", p)["view"].(obj)["children"].([]obj)
+	if children[2]["type"] != "code" || children[2]["text"] != "" {
+		t.Fatal(children)
+	}
+	p.Input.ID = "close"
+	p.State = respond("view.input", p)["state"].(string)
+	if respond("view.render", p)["view"].(obj)["children"].([]obj)[2]["type"] != "list" {
+		t.Fatal("Back did not restore the listing")
+	}
+}

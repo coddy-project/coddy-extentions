@@ -8,6 +8,7 @@ export function activate({ ui, views }) {
     return {
       onEvent({ type, data, turnId }) {
         if (type === "usage.changed") {
+          if (!Number.isFinite(data.size) || data.size <= 0 || !Number.isFinite(data.used)) return;
           percent = Math.round((100 * data.used) / data.size);
           return;
         }

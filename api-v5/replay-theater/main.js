@@ -25,7 +25,7 @@ export function activate({ ui, views }) {
         const edit = edits[index];
         if (!edit) return ui.Text("Waiting for a completed turn with edits");
         return ui.Column([
-          ui.Text(index + 1 + " / " + edits.length + "  " + edit.path),
+          ui.Text(index + 1 + " / " + edits.length + "  " + edit.path.replace(/[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, " ")),
           {
             type: "diff",
             text: (edit.patch || "Preview unavailable").replace(

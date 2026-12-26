@@ -80,15 +80,11 @@
       },
       {
         "name": "human_tasks_list",
-        "description": "list a task for the user by its exact title. Avoid asking for secrets.",
+        "description": "List all open tasks for the current session.",
         "input_schema": {
           "type": "object",
-          "properties": {
-            "title": {
-              "type": "string"
-            }
-          },
-          "required": []
+          "properties": {},
+          "additionalProperties": false
         },
         "uses": [
           "kv"

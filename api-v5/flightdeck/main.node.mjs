@@ -20,3 +20,11 @@ test("a failed agent leaves the active list and checks cannot go negative", asyn
   assert.equal(panel.render().children[1].text, "Agents: idle");
   assert.equal(panel.render().children[0].text, "1 calls · 0 pending checks");
 });
+
+test("keeps the previous usage until a valid update", async () => {
+  const panel = await controller(import.meta.url);
+  for (const size of [100, 0, -1, NaN, undefined]) {
+    panel.onEvent({type: "usage.changed", data: {used: 50, size}});
+    assert.equal(panel.render().children[1].value, 50);
+  }
+});

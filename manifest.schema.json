@@ -870,6 +870,13 @@
           "type": "object",
           "additionalProperties": false,
           "anyOf": [{"required": ["panels"]}, {"required": ["recommendations"]}],
+          "if": {
+            "required": ["panels"],
+            "properties": {"panels": {"contains": {
+              "properties": {"renderer": {"properties": {"kind": {"const": "js"}}}}
+            }}}
+          },
+          "then": {"required": ["entry"]},
           "properties": {
             "entry": {"$ref": "#/$defs/script"},
             "surfaces": {"$ref": "#/$defs/surfaces"},
@@ -887,7 +894,12 @@
                   "placement": {"enum": ["left", "right", "abovePrompt", "belowPrompt", "spinner", "footer", "chat.after", "afterTurn", "overlay"]},
                   "fallback": {"enum": ["inline", "overlay"]},
                   "command": {"$ref": "#/oneOf/3/properties/id"},
-                  "events": {"type": "array", "items": {"type": "string"}},
+                  "events": {"type": "array", "items": {"enum": [
+                    "session.start", "turn.started", "turn.completed", "turn.failed", "turn.cancelled",
+                    "file.editApplied", "usage.changed", "tool.started", "tool.completed", "tool.failed",
+                    "tool.cancelled", "permission.requested", "permission.resolved",
+                    "agent.spawned", "agent.completed", "agent.failed"
+                  ]}},
                   "renderer": {"$ref": "#/$defs/viewHandler"}
                 }
               }
