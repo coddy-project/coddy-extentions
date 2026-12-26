@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="164" viewBox="0 0 920 164" role="img" aria-labelledby="title desc">
+  <title id="title">Flightdeck</title>
+  <desc id="desc">Watch tools, subagents and pending permission checks during a turn.</desc>
+  <rect width="920" height="164" rx="16" fill="#121921"/>
+  <g font-family="system-ui, sans-serif">
+    <text x="24" y="37" fill="#f3f6fa" font-size="21" font-weight="600">Flightdeck</text>
+    <g transform="translate(24 60)">
+      <rect width="200" height="80" rx="10" fill="#202c39" stroke="#acc0d7" stroke-opacity=".4"/>
+      <text x="14" y="26" fill="#acc0d7" font-size="13" font-weight="600">01</text>
+      <text x="14" y="57" font-size="16" fill="#f5f8fc">Tool starts</text>
+      <path d="M205 40h13m-5-5 5 5-5 5" stroke="#84e1ce" stroke-width="2" fill="none"/>
+    </g>
+    <g transform="translate(248 60)">
+      <rect width="200" height="80" rx="10" fill="#202c39" stroke="#acc0d7" stroke-opacity=".4"/>
+      <text x="14" y="26" fill="#acc0d7" font-size="13" font-weight="600">02</text>
+      <text x="14" y="57" font-size="16" fill="#f5f8fc">Check pending</text>
+      <path d="M205 40h13m-5-5 5 5-5 5" stroke="#84e1ce" stroke-width="2" fill="none"/>
+    </g>
+    <g transform="translate(472 60)">
+      <rect width="200" height="80" rx="10" fill="#202c39" stroke="#acc0d7" stroke-opacity=".4"/>
+      <text x="14" y="26" fill="#acc0d7" font-size="13" font-weight="600">03</text>
+      <text x="14" y="57" font-size="16" fill="#f5f8fc">User decides</text>
+      <path d="M205 40h13m-5-5 5 5-5 5" stroke="#84e1ce" stroke-width="2" fill="none"/>
+    </g>
+    <g transform="translate(696 60)">
+      <rect width="200" height="80" rx="10" fill="#202c39" stroke="#84e1ce" stroke-opacity=".4"/>
+      <text x="14" y="26" fill="#84e1ce" font-size="13" font-weight="600">04</text>
+      <text x="14" y="57" font-size="16" fill="#f5f8fc">Check resolved</text>
+    </g>
+  </g>
+</svg>
