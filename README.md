@@ -54,3 +54,13 @@
 - [Provider Studio](api-v4/provider-studio/) - Customize onboarding and offer a local model endpoint.
 - [Review Desk](api-v4/review-desk/) - Attach a review checklist to marked prompts.
 - [Workbench](api-v4/workbench/) - Browse project history, tasks and file previews in workspace panels.
+
+## Portable panels and recommendations (API 5)
+
+- [Capture](api-v5/capture/) - Record a browser demo after a UI edit and preview it locally.
+- [Context Monitor](api-v5/context-monitor/) - Track context window use above the prompt.
+- [Demo Suggestion](api-v5/demo-suggestion/) - Offer to install Capture when a UI edit finishes.
+- [FileTree](api-v5/filetree/) - Browse workspace folders and preview files in a WASM panel.
+- [Flightdeck](api-v5/flightdeck/) - Watch tools, subagents and pending permission checks during a turn.
+- [My Tasks](api-v5/human-tasks/) - Receive tasks from the agent and prepare replies in the composer.
+- [Replay Theater](api-v5/replay-theater/) - Step through edits from the last completed turn.

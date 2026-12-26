@@ -77,3 +77,22 @@ jobs:
           go -C api-v4 test -race ./...
           python3 api-v4/build.py
           python3 api-v4/test-packages.py
+
+  api-v5:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          cache: false
+          go-version-file: api-v5/go.mod
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Test and package the API 5 extensions
+        run: |
+          node --test api-v5/*/*.node.mjs
+          go -C api-v5 test -race ./...
+          python3 api-v5/build.py
