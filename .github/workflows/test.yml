@@ -84,15 +84,32 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+          path: coddy-extentions
+      - uses: actions/checkout@v5
+        with:
+          repository: coddy-project/coddy-agent
+          ref: a147e19242186710ae988adfde8afac6e2aa9c68 # API 5 host, coddy-agent#938
+          persist-credentials: false
+          path: coddy-agent
       - uses: actions/setup-go@v6
         with:
           cache: false
-          go-version-file: api-v5/go.mod
+          go-version-file: coddy-agent/go.mod
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-      - name: Test and package the API 5 extensions
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Validate, test and package the API 5 extensions
+        working-directory: coddy-extentions
         run: |
+          python3 -m pip install jsonschema==4.26.0
+          python3 api-v5/test_schema.py
           node --test api-v5/*/*.node.mjs
           go -C api-v5 test -race ./...
           python3 api-v5/build.py
+      - name: Run the ZIPs on the pinned API 5 host
+        env:
+          CODDY_TEST_V5_ZIPS: ${{ github.workspace }}/coddy-extentions/build/extensions-v5
+        run: go -C coddy-agent test -count=1 -run '^TestCompiledExamples' ./internal/extensionviews

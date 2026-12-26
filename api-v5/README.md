@@ -44,15 +44,17 @@ Portable JavaScript runs synchronously in a separate QuickJS instance for each m
 
 WASM uses the existing wazero ABI 1. The host sends `view.init`, `view.event`, `view.input`, `view.render` and `view.range`. A callback can return JSON `state` from init, event or input for later calls. Render returns `{view}`. Range returns `{rows}` for the half-open interval `[range.start, range.end)`. Each row needs a unique string key. One virtual list per panel is supported. A package can declare up to 32 panels and recommendations in total. JS panels require `views.entry`. Input is bound to the displayed frame revision, action ID and optional row key.
 
-- Use `ui.Wasm("files")` for a nested region or `ui.VirtualList("tree",count,"files")` for custom rows. Declare `{"kind":"wasm","handler":"files","uses":["workspace.read"]}` in `views.renderers`. The parent must also request any shared data. See `TestCompiledExamplesEmbedded` in the [host tests for PR 938](https://github.com/coddy-project/coddy-agent/blob/codex/extensions-v5/internal/extensionviews/host_test.go).
+- Use `ui.Wasm("files")` for a nested region or `ui.VirtualList("tree",count,"files")` for custom rows. Declare `{"kind":"wasm","handler":"files","uses":["workspace.read"]}` in `views.renderers`. The parent must also request any shared data. See `TestCompiledExamplesEmbedded` in the [host tests for PR 938](https://github.com/coddy-project/coddy-agent/blob/a147e19242186710ae988adfde8afac6e2aa9c68/internal/extensionviews/host_test.go).
 - A `draw` node has a label, height in cells, text commands with x/y coordinates, and labelled hit regions with an id and `rect:[x,y,width,height]`. Web clicks include cell coordinates. The console uses focus and Enter. Raw terminal escapes and arbitrary HTML are rejected or rendered as text.
 - A [recommendation](capture/manifest.json) can have a separate JS or WASM predicate. Export `registerRecommendations(on)` or handle `recommendation.test`. Return `{show:boolean,reason?:string}`. Only projected facts are supplied. Errors and malformed decisions suppress the card. Actions can focus a visible panel or start the host's browser Capture flow after consent. For a missing target, Web UI can ask for its ZIP and approval using `installAndRun`. The console uses manual installation. Cooldowns last for the current host.
 
 ## Verification
 
-Run the following checks with Node 22, Go and Python. The last command requires a sibling checkout of [coddy-agent PR 938](https://github.com/coddy-project/coddy-agent/pull/938) with the external ZIP tests.
+Use Node 22, Go and Python. The last command requires a sibling checkout of the [API 5 host](https://github.com/coddy-project/coddy-agent/tree/a147e19242186710ae988adfde8afac6e2aa9c68) pinned in CI. The host checks concurrent task assignments, the five-task limit, navigation and recommendations.
 
 ```sh
+python -m pip install jsonschema==4.26.0
+python api-v5/test_schema.py
 node --test api-v5/*/*.node.mjs
 go -C api-v5 test -race ./...
 python api-v5/build.py
