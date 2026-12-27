@@ -10,7 +10,7 @@ Use Python 3, Go 1.27.5 and a Coddy build with [API 5](https://github.com/coddy-
 
 In the console, use `/my-tasks` to focus the panel and Esc to return to the editor. Start a new session and ask the agent to call human_tasks_assign with the title Choose name. Enter a reply, review the draft, then send it. The agent can call `human_tasks_list` without arguments to see every open task or `human_tasks_withdraw` with the exact title. Each update checks the stored version and retries a conflicting write up to seven times.
 
-This package requests `views.render`, `views.commands`, `views.draft`, `kv`. Up to five distinct titles per session. A reply stays in the composer until you send it. Remote CLI sessions cannot use local task storage.
+This package requests `views.render`, `views.commands`, `views.draft`, `kv`. Up to five distinct titles per session. The task title identifies the reply even when the list order changes. If the task list changes during input, the host preserves the unconfirmed text for recovery. A confirmed reply stays in the composer until you send it. Remote CLI sessions cannot use local task storage.
 
 ## Test
 

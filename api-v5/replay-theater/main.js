@@ -7,7 +7,12 @@ export function activate({ ui, views }) {
       index = 0;
     return {
       onEvent({ type, data, turnId }) {
-        if (type === "turn.started") {
+        if (type === "history.gap") {
+          activeTurn = null;
+          pending = [];
+          edits = [];
+          incomplete = true;
+        } else if (type === "turn.started") {
           activeTurn = turnId;
           pending = [];
         } else if (type === "file.editApplied" && turnId === activeTurn) {
@@ -28,11 +33,22 @@ export function activate({ ui, views }) {
         );
       },
       render() {
-        if (incomplete) return ui.Text("Edit history incomplete. Waiting for the next turn.");
+        if (incomplete)
+          return ui.Text("Edit history incomplete. Waiting for the next turn.");
         const edit = edits[index];
         if (!edit) return ui.Text("Waiting for a completed turn with edits");
         return ui.Column([
-          ui.Text(index + 1 + " / " + edits.length + "  " + edit.path.replace(/[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, " ")),
+          ui.Text(
+            index +
+              1 +
+              " / " +
+              edits.length +
+              "  " +
+              edit.path.replace(
+                /[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,
+                " ",
+              ),
+          ),
           {
             type: "diff",
             text: (edit.patch || "Preview unavailable").replace(

@@ -22,6 +22,7 @@
         "placement": "right",
         "command": "replay",
         "events": [
+          "history.gap",
           "file.editApplied",
           "turn.started",
           "turn.completed"

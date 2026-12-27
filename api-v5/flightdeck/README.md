@@ -10,7 +10,7 @@ Use Python 3, Go 1.27.5 and a Coddy build with [API 5](https://github.com/coddy-
 
 In the console, use `/flightdeck` to focus the panel and Esc to return to the editor. Ask the agent to read a project file. Observe the tool count and recent events. If the agent starts a subagent, its name remains visible until it finishes or fails.
 
-This package requests `views.render`, `views.commands`, `activity.read`, `agents.read`, `usage.read`. The panel shows seven recent events. The remote CLI receives fewer event types. Approve requests in the ordinary host prompt.
+This package requests `views.render`, `views.commands`, `activity.read`, `agents.read`, `usage.read`. The panel shows seven recent events. If it misses part of the event stream, it clears the old activity, marks the history incomplete and counts only events observed from then on. The remote CLI receives fewer event types. Approve requests in the ordinary host prompt.
 
 ## Test
 

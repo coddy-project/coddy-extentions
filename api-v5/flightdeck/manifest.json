@@ -23,6 +23,7 @@
         "placement": "right",
         "command": "flightdeck",
         "events": [
+          "history.gap",
           "turn.started",
           "turn.completed",
           "tool.started",

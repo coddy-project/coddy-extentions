@@ -107,6 +107,7 @@ jobs:
           python3 -m pip install jsonschema==4.26.0
           python3 api-v5/test_schema.py
           node --test api-v5/*/*.node.mjs
+          npm exec --yes --package=typescript@6.0.3 -- tsc --strict --noEmit api-v5/sdk.typecheck.ts
           go -C api-v5 test -race ./...
           python3 api-v5/build.py
       - name: Run the ZIPs on the pinned API 5 host

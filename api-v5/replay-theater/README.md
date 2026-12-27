@@ -10,7 +10,7 @@ Use Python 3, Go 1.27.5 and a Coddy build with [API 5](https://github.com/coddy-
 
 In the console, use `/replay` to focus the panel and Esc to return to the editor. Ask the agent to edit a file twice using the editor in one turn. After completion, choose Next and Previous to compare the changes.
 
-This package requests `views.render`, `views.commands`, `changes.read`, `workspace.read`. The panel holds up to 128 edits in memory. If the panel misses the start of a turn, it reports an incomplete history and waits for the next turn. A preview may be truncated. Shell and manual edits stay outside the editor feed. Browsing never changes files.
+This package requests `views.render`, `views.commands`, `changes.read`, `workspace.read`. The panel holds up to 128 edits in memory. If the panel misses the start of a turn or loses events during that turn, it reports an incomplete history and waits for the next turn. A preview may be truncated. Shell and manual edits stay outside the editor feed. Browsing never changes files.
 
 ## Test
 

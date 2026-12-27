@@ -9,7 +9,13 @@ test("only open tasks offer a reply draft", async () => {
   }).children;
   assert.equal(title.text, "#1 Choose name");
   assert.equal(input.draft, true);
-  assert.equal(input.action, "reply-0");
+  assert.equal(input.action, "reply:Choose name");
+  assert.match(input.label, /Choose name/);
+  const moved = panel.render({
+    storage: { value: ["Other", "Choose name"] },
+  }).children;
+  assert.equal(moved[3].action, input.action);
+  assert.notEqual(moved[1].action, input.action);
   assert.deepEqual(panel.render({ storage: { value: [] } }).children, [
     { text: "No open tasks" },
   ]);

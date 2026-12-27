@@ -3,12 +3,25 @@ export function activate({ ui, views }) {
     const activity = [],
       agents = new Map();
     let percent,
+      incomplete = false,
       tools = 0,
       pending = 0;
     return {
       onEvent({ type, data, turnId }) {
+        if (type === "history.gap") {
+          incomplete = true;
+          tools = pending = activity.length = 0;
+          agents.clear();
+          percent = undefined;
+          return;
+        }
         if (type === "usage.changed") {
-          if (!Number.isFinite(data.size) || data.size <= 0 || !Number.isFinite(data.used)) return;
+          if (
+            !Number.isFinite(data.size) ||
+            data.size <= 0 ||
+            !Number.isFinite(data.used)
+          )
+            return;
           percent = Math.round((100 * data.used) / data.size);
           return;
         }
@@ -26,7 +39,14 @@ export function activate({ ui, views }) {
         return ui.Column([
           ui.Text(tools + " calls · " + pending + " pending checks"),
           ...(percent == null ? [] : [ui.Progress(percent)]),
-          ui.Text("Agents: " + ([...agents.values()].join(", ") || "idle")),
+          ui.Text(
+            "Agents: " +
+              ([...agents.values()].join(", ") ||
+                (incomplete ? "unknown" : "idle")),
+          ),
+          ...(incomplete
+            ? [ui.Text("History incomplete. Counts since reconnect.")]
+            : []),
           ...activity.map((line) => ui.Text(line)),
         ]);
       },
