@@ -840,9 +840,339 @@
         }
       },
       "allOf": [{"$ref": "#/oneOf/2/allOf/0"}]
+    },
+    {
+      "type": "object",
+      "required": ["api", "id", "name", "version"],
+      "properties": {
+        "api": {"const": 5},
+        "id": {"$ref": "#/oneOf/3/properties/id"},
+        "name": {"$ref": "#/oneOf/3/properties/name"},
+        "version": {"$ref": "#/oneOf/3/properties/version"},
+        "description": {"$ref": "#/oneOf/3/properties/description"},
+        "required_features": {"$ref": "#/oneOf/3/properties/required_features"},
+        "engines": {"$ref": "#/oneOf/3/properties/engines"},
+        "ui": {"$ref": "#/oneOf/3/properties/ui"},
+        "themes": {"$ref": "#/oneOf/3/properties/themes"},
+        "backend": {"$ref": "#/oneOf/3/properties/backend"},
+        "grants": {"$ref": "#/oneOf/3/properties/grants"},
+        "contributes": {"$ref": "#/oneOf/3/properties/contributes"},
+        "permissions": {
+          "type": "array", "maxItems": 32,
+          "items": {
+            "anyOf": [
+              {"$ref": "#/oneOf/3/properties/permissions/items"},
+              {"enum": ["views.render", "views.commands", "views.draft", "views.recommend", "usage.read", "changes.read", "activity.read", "agents.read"]}
+            ]
+          }
+        },
+        "views": {
+          "type": "object",
+          "additionalProperties": false,
+          "allOf": [
+            {
+              "if": {"required": ["surfaces"], "properties": {"surfaces": {"items": {"const": "cli"}}}},
+              "then": {"properties": {
+                  "panels": {"items": {"$ref": "#/$defs/onlyCli"}},
+                  "recommendations": {"items": {"$ref": "#/$defs/onlyCli"}},
+                  "renderers": {"items": {"$ref": "#/$defs/onlyCli"}}
+                }}
+            },
+            {
+              "if": {"required": ["surfaces"], "properties": {"surfaces": {"items": {"const": "web"}}}},
+              "then": {"properties": {
+                  "panels": {"items": {"$ref": "#/$defs/onlyWeb"}},
+                  "recommendations": {"items": {"$ref": "#/$defs/onlyWeb"}},
+                  "renderers": {"items": {"$ref": "#/$defs/onlyWeb"}}
+                }}
+            },
+            {"if": {"properties": {"surfaces": {"contains": {"const": "cli"}}}}, "then": {"properties": {"panels": {"items": {"if": {"properties": {"surfaces": {"contains": {"const": "cli"}}}}, "then": {"properties": {"renderer": {"properties": {"surfaces": {"contains": {"const": "cli"}}}}}}}}}}},
+            {"if": {"properties": {"surfaces": {"contains": {"const": "web"}}}}, "then": {"properties": {"panels": {"items": {"if": {"properties": {"surfaces": {"contains": {"const": "web"}}}}, "then": {"properties": {"renderer": {"properties": {"surfaces": {"contains": {"const": "web"}}}}}}}}}}}
+          ],
+          "$ref": "#/$defs/contributionLimit",
+          "anyOf": [{"required": ["panels"]}, {"required": ["recommendations"]}],
+          "if": {
+            "required": ["panels"],
+            "properties": {"panels": {"contains": {
+              "properties": {"renderer": {"properties": {"kind": {"const": "js"}}}}
+            }}}
+          },
+          "then": {"required": ["entry"]},
+          "properties": {
+            "entry": {"$ref": "#/$defs/script"},
+            "surfaces": {"$ref": "#/$defs/surfaces"},
+            "renderers": {
+              "type": "array", "maxItems": 32,
+              "items": {"$ref": "#/$defs/viewHandler", "properties": {"kind": {"const": "wasm"}}}
+            },
+            "panels": {
+              "type": "array", "minItems": 1, "maxItems": 32,
+              "items": {
+                "$ref": "#/$defs/viewTarget",
+                "unevaluatedProperties": false,
+                "required": ["placement", "renderer"],
+                "allOf": [
+                  {
+                    "if": {"required": ["events"], "properties": {"events": {"contains": {"enum": ["usage.changed"]}}}},
+                    "then": {"required": ["renderer"], "properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "usage.read"}}}}}}
+                  },
+                  {
+                    "if": {"required": ["events"], "properties": {"events": {"contains": {"enum": ["file.editApplied"]}}}},
+                    "then": {"required": ["renderer"], "properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "changes.read"}}}}}}
+                  },
+                  {
+                    "if": {"required": ["events"], "properties": {"events": {"contains": {"enum": ["agent.spawned", "agent.completed", "agent.failed"]}}}},
+                    "then": {"required": ["renderer"], "properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "agents.read"}}}}}}
+                  },
+                  {
+                    "if": {
+                      "required": ["events"],
+                      "properties": {"events": {"contains": {"enum": [
+                              "tool.started",
+                              "tool.completed",
+                              "tool.failed",
+                              "tool.cancelled",
+                              "permission.requested",
+                              "permission.resolved"
+                            ]}}}
+                    },
+                    "then": {"required": ["renderer"], "properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "activity.read"}}}}}}
+                  }
+                ],
+                "properties": {
+                  "placement": {"enum": ["left", "right", "abovePrompt", "belowPrompt", "spinner", "footer", "chat.after", "afterTurn", "overlay"]},
+                  "fallback": {"enum": ["inline", "overlay"]},
+                  "command": {"$ref": "#/oneOf/3/properties/id"},
+                  "events": {"type": "array", "items": {"enum": [
+                    "session.start", "history.gap", "turn.started", "turn.completed", "turn.failed", "turn.cancelled",
+                    "file.editApplied", "usage.changed", "tool.started", "tool.completed", "tool.failed",
+                    "tool.cancelled", "permission.requested", "permission.resolved",
+                    "agent.spawned", "agent.completed", "agent.failed"
+                  ]}},
+                  "renderer": {"$ref": "#/$defs/viewHandler"}
+                }
+              }
+            },
+            "recommendations": {
+              "type": "array", "minItems": 1, "maxItems": 32,
+              "items": {
+                "$ref": "#/$defs/viewTarget",
+                "unevaluatedProperties": false,
+                "required": ["when", "action"],
+                "properties": {
+                  "description": {"type": "string", "maxLength": 512},
+                  "cooldown_seconds": {"type": "integer", "minimum": 0, "maximum": 31536000},
+                  "when": {
+                    "type": "object", "required": ["event"], "additionalProperties": false,
+                    "properties": {
+                      "event": {"const": "turn.completed"},
+                      "outcome": {"const": "completed"},
+                      "hasChanges": {"type": "boolean"}
+                    }
+                  },
+                  "predicate": {
+                    "type": "object", "required": ["kind", "handler"], "additionalProperties": false,
+                    "properties": {
+                      "kind": {"enum": ["js", "wasm"]},
+                      "handler": {"$ref": "#/$defs/handler"},
+                      "entry": {"$ref": "#/$defs/script"}
+                    },
+                    "if": {"properties": {"kind": {"const": "js"}}},
+                    "then": {"required": ["entry"]},
+                    "else": {"not": {"required": ["entry"]}}
+                  },
+                  "action": {
+                    "type": "object", "required": ["type", "target", "command"], "additionalProperties": false,
+                    "properties": {
+                      "type": {"enum": ["run", "installAndRun"]},
+                      "command": {"$ref": "#/oneOf/3/properties/id"},
+                      "target": {"$ref": "#/oneOf/3/properties/id"},
+                      "label": {"type": "string", "maxLength": 80}
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "$ref": "#/oneOf/2/allOf/0"
+        },
+        {
+          "if": {"required": ["views"]},
+          "then": {"$ref": "#/$defs/viewPermissions"}
+        }
+      ]
     }
   ],
   "$defs": {
+    "script": {"type": "string", "pattern": "[.]js$"},
+    "surfaces": {
+      "type": "array", "minItems": 1, "uniqueItems": true,
+      "items": {"enum": ["web", "cli"]}
+    },
+    "onlyCli": {"properties": {
+        "surfaces": {"items": {"const": "cli"}},
+        "default_surfaces": {"items": {"const": "cli"}},
+        "renderer": {"properties": {"surfaces": {"items": {"const": "cli"}}}}
+      }},
+    "onlyWeb": {"properties": {
+        "surfaces": {"items": {"const": "web"}},
+        "default_surfaces": {"items": {"const": "web"}},
+        "renderer": {"properties": {"surfaces": {"items": {"const": "web"}}}}
+      }},
+    "contributionLimit": {
+      "$comment": "JSON Schema has no sum of array lengths. For mixed panels and recommendations, allow every split of the 32 slots.",
+      "if": {"required": ["panels", "recommendations"]},
+      "then": {"anyOf": [
+        {"properties": {"panels": {"maxItems": 1}, "recommendations": {"maxItems": 31}}},
+        {"properties": {"panels": {"maxItems": 2}, "recommendations": {"maxItems": 30}}},
+        {"properties": {"panels": {"maxItems": 3}, "recommendations": {"maxItems": 29}}},
+        {"properties": {"panels": {"maxItems": 4}, "recommendations": {"maxItems": 28}}},
+        {"properties": {"panels": {"maxItems": 5}, "recommendations": {"maxItems": 27}}},
+        {"properties": {"panels": {"maxItems": 6}, "recommendations": {"maxItems": 26}}},
+        {"properties": {"panels": {"maxItems": 7}, "recommendations": {"maxItems": 25}}},
+        {"properties": {"panels": {"maxItems": 8}, "recommendations": {"maxItems": 24}}},
+        {"properties": {"panels": {"maxItems": 9}, "recommendations": {"maxItems": 23}}},
+        {"properties": {"panels": {"maxItems": 10}, "recommendations": {"maxItems": 22}}},
+        {"properties": {"panels": {"maxItems": 11}, "recommendations": {"maxItems": 21}}},
+        {"properties": {"panels": {"maxItems": 12}, "recommendations": {"maxItems": 20}}},
+        {"properties": {"panels": {"maxItems": 13}, "recommendations": {"maxItems": 19}}},
+        {"properties": {"panels": {"maxItems": 14}, "recommendations": {"maxItems": 18}}},
+        {"properties": {"panels": {"maxItems": 15}, "recommendations": {"maxItems": 17}}},
+        {"properties": {"panels": {"maxItems": 16}, "recommendations": {"maxItems": 16}}},
+        {"properties": {"panels": {"maxItems": 17}, "recommendations": {"maxItems": 15}}},
+        {"properties": {"panels": {"maxItems": 18}, "recommendations": {"maxItems": 14}}},
+        {"properties": {"panels": {"maxItems": 19}, "recommendations": {"maxItems": 13}}},
+        {"properties": {"panels": {"maxItems": 20}, "recommendations": {"maxItems": 12}}},
+        {"properties": {"panels": {"maxItems": 21}, "recommendations": {"maxItems": 11}}},
+        {"properties": {"panels": {"maxItems": 22}, "recommendations": {"maxItems": 10}}},
+        {"properties": {"panels": {"maxItems": 23}, "recommendations": {"maxItems": 9}}},
+        {"properties": {"panels": {"maxItems": 24}, "recommendations": {"maxItems": 8}}},
+        {"properties": {"panels": {"maxItems": 25}, "recommendations": {"maxItems": 7}}},
+        {"properties": {"panels": {"maxItems": 26}, "recommendations": {"maxItems": 6}}},
+        {"properties": {"panels": {"maxItems": 27}, "recommendations": {"maxItems": 5}}},
+        {"properties": {"panels": {"maxItems": 28}, "recommendations": {"maxItems": 4}}},
+        {"properties": {"panels": {"maxItems": 29}, "recommendations": {"maxItems": 3}}},
+        {"properties": {"panels": {"maxItems": 30}, "recommendations": {"maxItems": 2}}},
+        {"properties": {"panels": {"maxItems": 31}, "recommendations": {"maxItems": 1}}}
+      ]}
+    },
+    "viewPermissions": {
+      "allOf": [
+        {
+          "if": {"properties": {"views": {"required": ["panels"]}}},
+          "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "views.render"}}}}
+        },
+        {
+          "if": {"properties": {"views": {"required": ["panels"], "properties": {"panels": {"contains": {"required": ["command"]}}}}}},
+          "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "views.commands"}}}}
+        },
+        {
+          "if": {"properties": {"views": {"required": ["recommendations"]}}},
+          "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "views.recommend"}}}}
+        },
+        {
+          "if": {"properties": {"views": {
+                "required": ["recommendations"],
+                "properties": {"recommendations": {"contains": {"required": ["when"], "properties": {"when": {"required": ["hasChanges"]}}}}}
+              }}},
+          "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "changes.read"}}}}
+        },
+        {
+          "if": {"properties": {"views": {"anyOf": [
+            {"required": ["panels"], "properties": {"panels": {"contains": {"required": ["renderer"], "properties": {"renderer": {"required": ["kind"], "properties": {"kind": {"const": "wasm"}}}}}}}},
+            {"required": ["renderers"], "properties": {"renderers": {"minItems": 1}}},
+            {"required": ["recommendations"], "properties": {"recommendations": {"contains": {"required": ["predicate"], "properties": {"predicate": {"required": ["kind"], "properties": {"kind": {"const": "wasm"}}}}}}}}
+          ]}}},
+          "then": {"required": ["backend"]}
+        },
+        {"$ref": "#/$defs/viewGrants"}
+      ]
+    },
+    "viewGrants": {
+      "$comment": "Generated by api-v5/view_grants.py from the API 5 permission vocabulary.",
+      "allOf": [
+        {"if": {"properties": {"views": {"anyOf": [{"required": ["panels"], "properties": {"panels": {"contains": {"properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "activity.read"}}}}}}}}}, {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "activity.read"}}}}}}}]}}}, "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "activity.read"}}}}},
+        {"if": {"properties": {"views": {"anyOf": [{"required": ["panels"], "properties": {"panels": {"contains": {"properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "agents.read"}}}}}}}}}, {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "agents.read"}}}}}}}]}}}, "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "agents.read"}}}}},
+        {"if": {"properties": {"views": {"anyOf": [{"required": ["panels"], "properties": {"panels": {"contains": {"properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "api.publish"}}}}}}}}}, {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "api.publish"}}}}}}}]}}}, "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "api.publish"}}}}},
+        {"if": {"properties": {"views": {"anyOf": [{"required": ["panels"], "properties": {"panels": {"contains": {"properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "blobs"}}}}}}}}}, {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "blobs"}}}}}}}]}}}, "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "blobs"}}}}},
+        {"if": {"properties": {"views": {"anyOf": [{"required": ["panels"], "properties": {"panels": {"contains": {"properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "changes.read"}}}}}}}}}, {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "changes.read"}}}}}}}]}}}, "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "changes.read"}}}}},
+        {"if": {"properties": {"views": {"anyOf": [{"required": ["panels"], "properties": {"panels": {"contains": {"properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "channels.commands"}}}}}}}}}, {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "channels.commands"}}}}}}}]}}}, "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "channels.commands"}}}}},
+        {"if": {"properties": {"views": {"anyOf": [{"required": ["panels"], "properties": {"panels": {"contains": {"properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "channels.deliver"}}}}}}}}}, {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "channels.deliver"}}}}}}}]}}}, "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "channels.deliver"}}}}},
+        {"if": {"properties": {"views": {"anyOf": [{"required": ["panels"], "properties": {"panels": {"contains": {"properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "channels.listen"}}}}}}}}}, {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "channels.listen"}}}}}}}]}}}, "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "channels.listen"}}}}},
+        {"if": {"properties": {"views": {"anyOf": [{"required": ["panels"], "properties": {"panels": {"contains": {"properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "channels.serve"}}}}}}}}}, {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "channels.serve"}}}}}}}]}}}, "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "channels.serve"}}}}},
+        {"if": {"properties": {"views": {"anyOf": [{"required": ["panels"], "properties": {"panels": {"contains": {"properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "config.read"}}}}}}}}}, {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "config.read"}}}}}}}]}}}, "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "config.read"}}}}},
+        {"if": {"properties": {"views": {"anyOf": [{"required": ["panels"], "properties": {"panels": {"contains": {"properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "config.write"}}}}}}}}}, {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "config.write"}}}}}}}]}}}, "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "config.write"}}}}},
+        {"if": {"properties": {"views": {"anyOf": [{"required": ["panels"], "properties": {"panels": {"contains": {"properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "context.manage"}}}}}}}}}, {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "context.manage"}}}}}}}]}}}, "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "context.manage"}}}}},
+        {"if": {"properties": {"views": {"anyOf": [{"required": ["panels"], "properties": {"panels": {"contains": {"properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "context.submit"}}}}}}}}}, {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "context.submit"}}}}}}}]}}}, "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "context.submit"}}}}},
+        {"if": {"properties": {"views": {"anyOf": [{"required": ["panels"], "properties": {"panels": {"contains": {"properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "crypto.hmac"}}}}}}}}}, {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "crypto.hmac"}}}}}}}]}}}, "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "crypto.hmac"}}}}},
+        {"if": {"properties": {"views": {"anyOf": [{"required": ["panels"], "properties": {"panels": {"contains": {"properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "events.content.read"}}}}}}}}}, {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "events.content.read"}}}}}}}]}}}, "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "events.content.read"}}}}},
+        {"if": {"properties": {"views": {"anyOf": [{"required": ["panels"], "properties": {"panels": {"contains": {"properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "events.publish"}}}}}}}}}, {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "events.publish"}}}}}}}]}}}, "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "events.publish"}}}}},
+        {"if": {"properties": {"views": {"anyOf": [{"required": ["panels"], "properties": {"panels": {"contains": {"properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "events.read"}}}}}}}}}, {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "events.read"}}}}}}}]}}}, "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "events.read"}}}}},
+        {"if": {"properties": {"views": {"anyOf": [{"required": ["panels"], "properties": {"panels": {"contains": {"properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "hooks.run"}}}}}}}}}, {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "hooks.run"}}}}}}}]}}}, "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "hooks.run"}}}}},
+        {"if": {"properties": {"views": {"anyOf": [{"required": ["panels"], "properties": {"panels": {"contains": {"properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "ide.actions"}}}}}}}}}, {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "ide.actions"}}}}}}}]}}}, "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "ide.actions"}}}}},
+        {"if": {"properties": {"views": {"anyOf": [{"required": ["panels"], "properties": {"panels": {"contains": {"properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "kv"}}}}}}}}}, {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "kv"}}}}}}}]}}}, "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "kv"}}}}},
+        {"if": {"properties": {"views": {"anyOf": [{"required": ["panels"], "properties": {"panels": {"contains": {"properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "llm.complete"}}}}}}}}}, {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "llm.complete"}}}}}}}]}}}, "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "llm.complete"}}}}},
+        {"if": {"properties": {"views": {"anyOf": [{"required": ["panels"], "properties": {"panels": {"contains": {"properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "messages.transform"}}}}}}}}}, {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "messages.transform"}}}}}}}]}}}, "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "messages.transform"}}}}},
+        {"if": {"properties": {"views": {"anyOf": [{"required": ["panels"], "properties": {"panels": {"contains": {"properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "net.fetch"}}}}}}}}}, {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "net.fetch"}}}}}}}]}}}, "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "net.fetch"}}}}},
+        {"if": {"properties": {"views": {"anyOf": [{"required": ["panels"], "properties": {"panels": {"contains": {"properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "permissions.answer"}}}}}}}}}, {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "permissions.answer"}}}}}}}]}}}, "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "permissions.answer"}}}}},
+        {"if": {"properties": {"views": {"anyOf": [{"required": ["panels"], "properties": {"panels": {"contains": {"properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "permissions.decide"}}}}}}}}}, {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "permissions.decide"}}}}}}}]}}}, "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "permissions.decide"}}}}},
+        {"if": {"properties": {"views": {"anyOf": [{"required": ["panels"], "properties": {"panels": {"contains": {"properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "process.exec"}}}}}}}}}, {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "process.exec"}}}}}}}]}}}, "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "process.exec"}}}}},
+        {"if": {"properties": {"views": {"anyOf": [{"required": ["panels"], "properties": {"panels": {"contains": {"properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "questions.answer"}}}}}}}}}, {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "questions.answer"}}}}}}}]}}}, "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "questions.answer"}}}}},
+        {"if": {"properties": {"views": {"anyOf": [{"required": ["panels"], "properties": {"panels": {"contains": {"properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "questions.ask"}}}}}}}}}, {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "questions.ask"}}}}}}}]}}}, "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "questions.ask"}}}}},
+        {"if": {"properties": {"views": {"anyOf": [{"required": ["panels"], "properties": {"panels": {"contains": {"properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "schedules.run"}}}}}}}}}, {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "schedules.run"}}}}}}}]}}}, "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "schedules.run"}}}}},
+        {"if": {"properties": {"views": {"anyOf": [{"required": ["panels"], "properties": {"panels": {"contains": {"properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "sessions.append"}}}}}}}}}, {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "sessions.append"}}}}}}}]}}}, "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "sessions.append"}}}}},
+        {"if": {"properties": {"views": {"anyOf": [{"required": ["panels"], "properties": {"panels": {"contains": {"properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "sessions.assets.write"}}}}}}}}}, {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "sessions.assets.write"}}}}}}}]}}}, "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "sessions.assets.write"}}}}},
+        {"if": {"properties": {"views": {"anyOf": [{"required": ["panels"], "properties": {"panels": {"contains": {"properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "sessions.prompt"}}}}}}}}}, {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "sessions.prompt"}}}}}}}]}}}, "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "sessions.prompt"}}}}},
+        {"if": {"properties": {"views": {"anyOf": [{"required": ["panels"], "properties": {"panels": {"contains": {"properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "sessions.read"}}}}}}}}}, {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "sessions.read"}}}}}}}]}}}, "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "sessions.read"}}}}},
+        {"if": {"properties": {"views": {"anyOf": [{"required": ["panels"], "properties": {"panels": {"contains": {"properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "sessions.stop"}}}}}}}}}, {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "sessions.stop"}}}}}}}]}}}, "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "sessions.stop"}}}}},
+        {"if": {"properties": {"views": {"anyOf": [{"required": ["panels"], "properties": {"panels": {"contains": {"properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "sessions.title"}}}}}}}}}, {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "sessions.title"}}}}}}}]}}}, "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "sessions.title"}}}}},
+        {"if": {"properties": {"views": {"anyOf": [{"required": ["panels"], "properties": {"panels": {"contains": {"properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "tools.call"}}}}}}}}}, {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "tools.call"}}}}}}}]}}}, "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "tools.call"}}}}},
+        {"if": {"properties": {"views": {"anyOf": [{"required": ["panels"], "properties": {"panels": {"contains": {"properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "tools.execute"}}}}}}}}}, {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "tools.execute"}}}}}}}]}}}, "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "tools.execute"}}}}},
+        {"if": {"properties": {"views": {"anyOf": [{"required": ["panels"], "properties": {"panels": {"contains": {"properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "ui.alter"}}}}}}}}}, {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "ui.alter"}}}}}}}]}}}, "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "ui.alter"}}}}},
+        {"if": {"properties": {"views": {"anyOf": [{"required": ["panels"], "properties": {"panels": {"contains": {"properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "ui.page"}}}}}}}}}, {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "ui.page"}}}}}}}]}}}, "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "ui.page"}}}}},
+        {"if": {"properties": {"views": {"anyOf": [{"required": ["panels"], "properties": {"panels": {"contains": {"properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "usage.read"}}}}}}}}}, {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "usage.read"}}}}}}}]}}}, "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "usage.read"}}}}},
+        {"if": {"properties": {"views": {"anyOf": [{"required": ["panels"], "properties": {"panels": {"contains": {"properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "views.commands"}}}}}}}}}, {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "views.commands"}}}}}}}]}}}, "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "views.commands"}}}}},
+        {"if": {"properties": {"views": {"anyOf": [{"required": ["panels"], "properties": {"panels": {"contains": {"properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "views.draft"}}}}}}}}}, {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "views.draft"}}}}}}}]}}}, "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "views.draft"}}}}},
+        {"if": {"properties": {"views": {"anyOf": [{"required": ["panels"], "properties": {"panels": {"contains": {"properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "views.recommend"}}}}}}}}}, {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "views.recommend"}}}}}}}]}}}, "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "views.recommend"}}}}},
+        {"if": {"properties": {"views": {"anyOf": [{"required": ["panels"], "properties": {"panels": {"contains": {"properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "views.render"}}}}}}}}}, {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "views.render"}}}}}}}]}}}, "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "views.render"}}}}},
+        {"if": {"properties": {"views": {"anyOf": [{"required": ["panels"], "properties": {"panels": {"contains": {"properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "workspace.read"}}}}}}}}}, {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "workspace.read"}}}}}}}]}}}, "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "workspace.read"}}}}},
+        {"if": {"properties": {"views": {"anyOf": [{"required": ["panels"], "properties": {"panels": {"contains": {"properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "workspace.switch"}}}}}}}}}, {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "workspace.switch"}}}}}}}]}}}, "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "workspace.switch"}}}}},
+        {"if": {"properties": {"views": {"anyOf": [{"required": ["panels"], "properties": {"panels": {"contains": {"properties": {"renderer": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "workspace.write"}}}}}}}}}, {"required": ["renderers"], "properties": {"renderers": {"contains": {"required": ["uses"], "properties": {"uses": {"contains": {"const": "workspace.write"}}}}}}}]}}}, "then": {"required": ["permissions"], "properties": {"permissions": {"contains": {"const": "workspace.write"}}}}}
+      ]
+    },
+    "viewTarget": {
+      "allOf": [
+        {
+          "if": {"required": ["surfaces"], "properties": {"surfaces": {"items": {"const": "cli"}}}},
+          "then": {"properties": {"default_surfaces": {"items": {"const": "cli"}}}}
+        },
+        {
+          "if": {"required": ["surfaces"], "properties": {"surfaces": {"items": {"const": "web"}}}},
+          "then": {"properties": {"default_surfaces": {"items": {"const": "web"}}}}
+        }
+      ],
+      "type": "object", "required": ["id", "title"],
+      "properties": {
+        "id": {"$ref": "#/oneOf/3/properties/id"},
+        "title": {"type": "string", "minLength": 1, "maxLength": 128},
+        "surfaces": {"$ref": "#/$defs/surfaces"},
+        "default_surfaces": {"$ref": "#/$defs/surfaces"},
+        "required_features": {"$ref": "#/oneOf/3/properties/required_features"}
+      }
+    },
+    "viewHandler": {
+      "type": "object", "required": ["kind", "handler"], "additionalProperties": false,
+      "properties": {
+        "kind": {"enum": ["js", "wasm"]},
+        "handler": {"$ref": "#/$defs/handler"},
+        "surfaces": {"$ref": "#/$defs/surfaces"},
+        "uses": {"$ref": "#/oneOf/4/properties/permissions"}
+      }
+    },
     "handler": {"type": "string", "pattern": "^[a-z][a-z0-9._-]{0,63}$"}
   }
 }

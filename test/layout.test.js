@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { expect, test } from "vitest";
 
 const catalog = readFileSync("README.md", "utf8");
-for (const root of [".", "api-v4", "messenger-extensions"]) {
+for (const root of [".", "api-v4", "api-v5", "messenger-extensions"]) {
   for (const name of readdirSync(root)) {
     const dir = join(root, name);
     if (!existsSync(join(dir, "manifest.json"))) continue;

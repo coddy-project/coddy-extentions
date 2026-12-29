@@ -77,3 +77,40 @@ jobs:
           go -C api-v4 test -race ./...
           python3 api-v4/build.py
           python3 api-v4/test-packages.py
+
+  api-v5:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          path: coddy-extentions
+      - uses: actions/checkout@v5
+        with:
+          repository: coddy-project/coddy-agent
+          ref: 9c87669896ed26490a9d5ccc34b4fceacc8474a7 # API 5 host, coddy-agent#938
+          persist-credentials: false
+          path: coddy-agent
+      - uses: actions/setup-go@v6
+        with:
+          cache: false
+          go-version-file: coddy-agent/go.mod
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Validate, test and package the API 5 extensions
+        working-directory: coddy-extentions
+        run: |
+          python3 -m pip install jsonschema==4.26.0
+          python3 api-v5/test_schema.py
+          node --test api-v5/*/*.node.mjs
+          npm exec --yes --package=typescript@6.0.3 -- tsc --strict --noEmit api-v5/sdk.typecheck.ts
+          go -C api-v5 test -race ./...
+          python3 api-v5/build.py
+      - name: Run the ZIPs on the pinned API 5 host
+        env:
+          CODDY_TEST_V5_ZIPS: ${{ github.workspace }}/coddy-extentions/build/extensions-v5
+        run: go -C coddy-agent test -count=1 -run '^TestCompiledExamples' ./internal/extensionviews
