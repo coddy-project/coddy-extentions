@@ -1,14 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 126" role="img">
-  <title>Open drawer → Pick a trick → Duck performs</title>
-  <rect width="760" height="126" rx="14" fill="#0c1624"/>
-  <g font-family="system-ui,sans-serif" text-anchor="middle" font-size="18" fill="#edf6ff">
-    <rect x="18" y="28" width="224" height="70" rx="10" fill="#15293d"/>
-    <text x="130" y="69">Open drawer</text>
-    <text x="255" y="69" fill="#82d5fc">→</text>
-    <rect x="268" y="28" width="224" height="70" rx="10" fill="#20354b"/>
-    <text x="380" y="69">Pick a trick</text>
-    <text x="505" y="69" fill="#82d5fc">→</text>
-    <rect x="518" y="28" width="224" height="70" rx="10" fill="#10453d"/>
-    <text x="630" y="69">Duck performs</text>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 320" width="720" height="320">
+<rect width="720" height="320" rx="20" fill="#181822"/>
+<text x="32" y="42" fill="#f4f4f5" font-family="system-ui,sans-serif" font-size="20" font-weight="700">OK, coddy — mini-chat panel</text>
+<rect x="32" y="70" width="206" height="210" rx="14" fill="#262638" stroke="#7c3aed"/>
+<text x="50" y="102" fill="#c4b5fd" font-family="system-ui,sans-serif" font-size="15" font-weight="700">/btw side question</text>
+<text x="50" y="130" fill="#e4e4e7" font-family="system-ui,sans-serif" font-size="12">Stateless model call</text>
+<text x="50" y="150" fill="#e4e4e7" font-family="system-ui,sans-serif" font-size="12">No session history write</text>
+<text x="50" y="170" fill="#e4e4e7" font-family="system-ui,sans-serif" font-size="12">Runs beside a busy turn</text>
+<rect x="257" y="70" width="206" height="210" rx="14" fill="#262638" stroke="#34d399"/>
+<text x="275" y="102" fill="#6ee7b7" font-family="system-ui,sans-serif" font-size="15" font-weight="700">Subchat · ask</text>
+<text x="275" y="130" fill="#e4e4e7" font-family="system-ui,sans-serif" font-size="12">Child session in ask mode</text>
+<text x="275" y="150" fill="#e4e4e7" font-family="system-ui,sans-serif" font-size="12">Read-only tools</text>
+<text x="275" y="170" fill="#e4e4e7" font-family="system-ui,sans-serif" font-size="12">Parent project cwd</text>
+<rect x="482" y="70" width="206" height="210" rx="14" fill="#262638" stroke="#facc15"/>
+<text x="500" y="102" fill="#fde047" font-family="system-ui,sans-serif" font-size="15" font-weight="700">Rubber duck</text>
+<circle cx="585" cy="158" r="34" fill="#ffdc34"/><circle cx="596" cy="149" r="5" fill="#1f2937"/>
+<text x="500" y="220" fill="#e4e4e7" font-family="system-ui,sans-serif" font-size="12">100 CSS tricks</text>
+<text x="500" y="240" fill="#e4e4e7" font-family="system-ui,sans-serif" font-size="12">Hooks: tricks, footer</text>
 </svg>

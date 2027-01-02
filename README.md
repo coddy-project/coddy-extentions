@@ -8,7 +8,7 @@
 - [Eye of Sauron](sauron-eye/) - Follow the current chat line and pending prompts with a pixel eye.
 - [Hive replay](hive-replay/) - Replay subagent activity as a beehive and open individual transcripts.
 - [Notes & Tasks](notes-tasks/) - Edit local Markdown, preview notes and check off daily tasks.
-- [OK, coddy](ok-coddy/) - Open a mini-chat with a rubber duck that performs tricks.
+- [OK, coddy](ok-coddy/) - Open a live mini-chat with /btw side questions, an ask-mode subchat, diagnostics tickets and a rubber duck with 100 CSS tricks.
 - [OK, coddy add-on](ok-coddy-addon/) - Add a disco trick and a composer shortcut to the duck panel.
 - [Stream tools](stream-tools/) - Inspect text deltas and toggle uppercase rendering in the browser.
 - [Workflow tools](workflow-tools/) - Track turn events and customize a demo MCP card.
