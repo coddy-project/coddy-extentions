@@ -2,16 +2,21 @@
   "api": 1,
   "id": "ok-coddy",
   "name": "ОК, кодди",
-  "version": "1.0.0",
-  "description": "A mini-chat with a rubber duck: the OK, coddy button beside the composer opens a drawer where the duck performs tricks and other extensions contribute.",
-  "permissions": ["ui.page"],
+  "version": "1.3.6",
+  "description": "Rubber duck mini-chat with /btw side questions outside session history, an ask-mode subchat, diagnostics tickets with screenshots and 100 CSS tricks.",
+  "permissions": [
+    "ui.page",
+    "sessions.read",
+    "sessions.prompt",
+    "sessions.title"
+  ],
   "required_features": [
-    "composer.controls",
-    "sessions.normalized",
-    "hooks.invoke"
+    "composer.controls"
   ],
   "ui": {
     "entry": "main.js",
-    "styles": ["style.css"]
+    "styles": [
+      "style.css"
+    ]
   }
 }
